@@ -125,6 +125,11 @@ Aufbau wie in der Merker-App: oben eine Statuskarte (Verbindung, Home-Assistant-
 
 Neueste Version oben. Bei jeder Änderung einen neuen Abschnitt "### Version x.y.z" direkt unter dieser Zeile einfügen.
 
+### Version 1.9.10
+
+- Portionen: Die gewählte Zahl ist dezent in der Akzentfarbe hervorgehoben statt voll schwarz oder weiß.
+- Die Kochmütze bei gekochten Gerichten ist grau statt schwarz (hell) oder weiß (dunkel).
+
 ### Version 1.9.9
 
 - Einstellungen, Darstellung: Die gewählte Option bei Erscheinungsbild und Schrift ist nicht mehr voll schwarz (hell) oder weiß (dunkel), sondern dezent in der Akzentfarbe hervorgehoben.

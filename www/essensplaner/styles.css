@@ -793,3 +793,10 @@ input[type="password"], input:not([type]), select, textarea { border: 1.5px soli
 .font-opt[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
 .font-opt[aria-pressed="true"] b { color: var(--accent-text); }
 .font-opt[aria-pressed="true"] span { color: var(--muted); opacity: 1; }
+
+/* 1.9.10 Portionen in Akzentfarbe, Kochmütze dezenter */
+.chips button.on, .pbtn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); font-weight: 700; }
+:root { --cooked-bg: #8A8479; --cooked-fg: #FFFFFF; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --cooked-bg: #6E695F; --cooked-fg: #F3F0E9; } }
+:root[data-theme="dark"] { --cooked-bg: #6E695F; --cooked-fg: #F3F0E9; }
+.chkbox.on .cb { background: var(--cooked-bg); border-color: var(--cooked-bg); color: var(--cooked-fg); }
