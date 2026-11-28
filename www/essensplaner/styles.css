@@ -800,3 +800,25 @@ input[type="password"], input:not([type]), select, textarea { border: 1.5px soli
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --cooked-bg: #6E695F; --cooked-fg: #F3F0E9; } }
 :root[data-theme="dark"] { --cooked-bg: #6E695F; --cooked-fg: #F3F0E9; }
 .chkbox.on .cb { background: var(--cooked-bg); border-color: var(--cooked-bg); color: var(--cooked-fg); }
+
+/* 1.10.0 Wochenplan: Kalenderblatt links je Tag, schlanke Karten */
+.daylist { gap: 0 !important; }
+.daysec, .daysec.dayempty { display: grid !important; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: start;
+  padding: 14px 0; margin: 0 !important; border-top: 1px solid var(--border); }
+.daysec:first-child { border-top: 0; padding-top: 6px; }
+.daycal, .dayempty .daycal { width: auto; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 7px 0 8px;
+  border-radius: 14px; background: var(--surface); border: 1px solid var(--border); }
+.daycal .cw { font-size: 12px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.daycal .cn { font-size: 23px; font-weight: 800; line-height: 1.1; color: var(--text); background: none !important; padding: 0 !important; }
+.daycal .cl { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--muted); margin-top: 1px; }
+.daycal.we .cw { color: var(--accent-text); }
+.daycal.today { background: var(--accent); border-color: var(--accent); }
+.daycal.today .cw, .daycal.today .cn, .daycal.today .cl { color: var(--on-accent); }
+.daybody { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.daybody .hdrbtns { margin: 0; display: flex; gap: 6px; }
+.dayempty .daybody { flex-direction: row; }
+.dayempty .daybody .slotrow { flex: 1; }
+.ecard .ctext { cursor: pointer; flex: 1; min-width: 0; }
+.ecard .zut, .ecard .note { cursor: pointer; }
+.ecard .eyebrow { font-size: 11.5px; font-weight: 700; letter-spacing: 0.02em; }
+

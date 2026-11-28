@@ -125,6 +125,12 @@ Aufbau wie in der Merker-App: oben eine Statuskarte (Verbindung, Home-Assistant-
 
 Neueste Version oben. Bei jeder Änderung einen neuen Abschnitt "### Version x.y.z" direkt unter dieser Zeile einfügen.
 
+### Version 1.10.0
+
+- Wochenplan übersichtlicher: Jeder Tag hat links ein Kalenderblatt mit Wochentag und Datum, heute in Akzentfarbe, Samstag und Sonntag mit getöntem Kürzel. Zwischen den Tagen steht eine feine Linie.
+- Schlankere Karten: Die Kategorie zeigt nur noch der Farbmarker. Dauer steht nur heute, Portionen nur, wenn sie vom Standard abweichen. „Aufwand“ und „Freier Eintrag“ fallen weg.
+- Das Menü „…“ ist weg. Ein Tipp auf die Karte öffnet jetzt die Optionen, dort gibt es „Rezept anzeigen“.
+
 ### Version 1.9.10
 
 - Portionen: Die gewählte Zahl ist dezent in der Akzentfarbe hervorgehoben statt voll schwarz oder weiß.

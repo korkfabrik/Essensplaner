@@ -152,7 +152,6 @@
     star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>'
   };
   const ic = (n, size) => '<svg width="' + (size || 20) + '" height="' + (size || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[n] + '</svg>';
-  const more = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
 
   /* ---------- Zustand ---------- */
   function loadSettings() {
@@ -745,14 +744,12 @@
     const sl = slotOf(ev.slot);
     const cooked = ev.status === 'gekocht';
     const isToday = ev.date === ymd(new Date());
+    // Schlank: Kategorie zeigt der Farbmarker, Dauer nur heute, Portionen nur wenn abweichend
     const meta = [];
-    if (r && r.kategorie) meta.push(chip(r.kategorie));
-    if (r && r.dauer) meta.push('<span>' + r.dauer + ' min</span>');
-    if (full && r && r.aufwand) meta.push('<span>Aufwand ' + AUFWAND[r.aufwand] + '</span>');
+    if (ev.reste) meta.push('<span class="restbadge">Reste</span>');
+    if (full && r && r.dauer) meta.push('<span>' + r.dauer + ' min</span>');
     const port = ev.portionen || (r && r.portionen);
-    if (port) meta.push('<span>' + port + ' Portionen</span>');
-    if (!r) meta.unshift('<span>Freier Eintrag</span>');
-    if (ev.reste) meta.unshift('<span class="restbadge">Reste</span>');
+    if (port && port !== S.config.standard_portionen) meta.push('<span>' + port + ' Port.</span>');
     let zut = '';
     if (full && r && r.zutaten.length) {
       const names = r.zutaten.map((z) => z.name);
@@ -766,10 +763,9 @@
       (cooked ? '' : '<button type="button" class="buybox' + (ev.eingekauft ? ' on' : '') + '" data-a="buy" data-uid="' + esc(ev.uid) + '" role="checkbox" aria-checked="' + !!ev.eingekauft + '" aria-label="' + esc(entryName(ev)) + ': ' + (ev.eingekauft ? 'eingekauft, antippen für nicht eingekauft' : 'nicht eingekauft, antippen für eingekauft') + '" title="Eingekauft"><span class="bb">' + ic('bag', 16) + '</span></button>') + '</div>';
     return '<div class="swipe' + (isToday ? ' today' : '') + '" data-uid="' + esc(ev.uid) + '" data-cooked="' + cooked + '"><div class="swipe-bg" aria-hidden="true"></div>' +
       '<article class="card ecard ' + (CAT_CLASS[r && r.kategorie] || 'cat-none') + (full ? '' : ' compact') + (cooked ? ' done' : '') + '">' +
-      '<div class="crow">' + box + '<div class="ctext">' + (eyebrow ? '<span class="eyebrow">' + eyebrow + '</span>' : '') +
-      '<h2>' + esc(entryName(ev)) + '</h2>' + (meta.length ? '<div class="meta">' + meta.join('') + '</div>' : '') + '</div>' +
-      '<button class="iconbtn plain" data-a="entry" data-uid="' + esc(ev.uid) + '" aria-label="Optionen für ' + esc(entryName(ev)) + '">' + more + '</button></div>' +
-      (zut ? '<p class="zut" data-a="rdetail" data-uid="' + esc(r.uid) + '" role="button" tabindex="0" aria-label="Gericht ' + esc(r.name) + ' öffnen">' + esc(zut) + '</p>' : '') + (ev.notiz && !cooked ? '<p class="note">' + esc(ev.notiz) + '</p>' : '') +
+      '<div class="crow">' + box + '<div class="ctext" data-a="entry" data-uid="' + esc(ev.uid) + '" role="button" tabindex="0" aria-label="Optionen für ' + esc(entryName(ev)) + '">' + (eyebrow ? '<span class="eyebrow">' + eyebrow + '</span>' : '') +
+      '<h2>' + esc(entryName(ev)) + '</h2>' + (meta.length ? '<div class="meta">' + meta.join('') + '</div>' : '') + '</div></div>' +
+      (zut ? '<p class="zut" data-a="entry" data-uid="' + esc(ev.uid) + '">' + esc(zut) + '</p>' : '') + (ev.notiz && !cooked ? '<p class="note" data-a="entry" data-uid="' + esc(ev.uid) + '">' + esc(ev.notiz) + '</p>' : '') +
       '</article></div>';
   }
 
@@ -797,9 +793,13 @@
     flush();
     // Ist der ganze Tag leer, steht alles in einer schmalen Zeile: Datum links, Knöpfe rechts
     const allEmpty = multi && daySlots(d).every((k) => !eventsOn(d, k).length);
-    return '<section class="daysec' + (allEmpty ? ' dayempty' : '') + '" data-day="' + d + '"><div class="dayhead' + (d === t ? ' today' : '') + '"' + (d === t ? ' aria-current="date"' : '') + '>' +
-      '<span class="dl"><b>' + esc(dayLabel(d)) + '</b>' + (near ? '<em>' + esc(WD_LONG[dt.getDay()]) + '</em>' : '') + '</span>' +
-      '<span class="dd">' + dt.getDate() + '. ' + MON_S[dt.getMonth()] + '</span>' + (hdrBtns ? '<span class="hdrbtns">' + hdrBtns + '</span>' : '') + '</div>' + body + '</section>';
+    const wd = dt.getDay();
+    // Kalenderblatt links: Wochentag kurz, Tageszahl, darunter Heute/Morgen/Gestern
+    const cal = '<div class="dayhead daycal' + (d === t ? ' today' : '') + (wd === 0 || wd === 6 ? ' we' : '') + '"' + (d === t ? ' aria-current="date"' : '') +
+      ' aria-label="' + esc(WD_LONG[wd] + ', ' + dt.getDate() + '. ' + MON[dt.getMonth()]) + '">' +
+      '<span class="cw">' + WD[wd] + '</span><b class="cn">' + dt.getDate() + '</b>' + (near ? '<em class="cl">' + esc(dayLabel(d)) + '</em>' : '') + '</div>';
+    return '<section class="daysec' + (allEmpty ? ' dayempty' : '') + '" data-day="' + d + '">' + cal +
+      '<div class="daybody">' + (hdrBtns ? '<div class="hdrbtns">' + hdrBtns + '</div>' : '') + body + '</div></section>';
   }
 
   function viewWoche() {

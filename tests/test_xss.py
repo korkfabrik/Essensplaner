@@ -46,7 +46,9 @@ with start({'recipes': recipes, 'events': events, 'config': CFG}, patch=_patch) 
         J("(document.querySelector('[data-a=closesheet]')||{click(){}}).click()"); pg.wait_for_timeout(200)
         if i>=5: break
     for i in range(min(3,J("document.querySelectorAll('.ecard .zut').length"))):
-        J("document.querySelectorAll('.ecard .zut')[%d].click()"%i); pg.wait_for_timeout(300); chk('Rezeptdetail aus Woche %d'%i)
+        J("document.querySelectorAll('.ecard .zut')[%d].click()"%i); pg.wait_for_timeout(300); chk('Eintrag über Zutaten %d'%i)
+        J("(document.querySelector('.sheet [data-a=rdetail]')||{click(){}}).click()"); pg.wait_for_timeout(300); chk('Rezeptdetail aus Woche %d'%i)
+        T.ok('Rezeptdetail aus Woche erreichbar %d'%i, J("!!document.querySelector('.sheet [data-a=editrecipe]')"))
         J("(document.querySelector('.sheet [data-a=editrecipe]')||{click(){}}).click()"); pg.wait_for_timeout(300); chk('Rezeptformular %d'%i)
         J("(document.querySelector('[data-a=closesheet]')||{click(){}}).click()"); pg.wait_for_timeout(200)
     J("(document.querySelector('.hdr [data-a=shop]')||{click(){}}).click()"); pg.wait_for_timeout(800); chk('Einkaufsliste')
