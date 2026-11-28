@@ -778,3 +778,12 @@ input[type="password"], input:not([type]), select, textarea { border: 1.5px soli
 .mvslot { background: var(--mv-bg); border-color: var(--mv-border); }
 .mvslot.taken { background: var(--accent-soft); border-color: var(--accent-border); }
 .mvslot.isdef { border-color: var(--accent); }
+
+/* 1.9.8 Mahlzeit-Knöpfe mit mehr Kontrast, hell und dunkel */
+:root { --slot-fg: #3A362F; --slot-border: #A69E90; --slot-bg: #FFFFFF; --mv-bg: #FFFFFF; --mv-border: #BDB5A7; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --slot-fg: #F3F0E9; --slot-border: #9D968A; --slot-bg: rgba(255, 255, 255, 0.08); --mv-bg: #34322D; --mv-border: #6E685D; }
+}
+:root[data-theme="dark"] { --slot-fg: #F3F0E9; --slot-border: #9D968A; --slot-bg: rgba(255, 255, 255, 0.08); --mv-bg: #34322D; --mv-border: #6E685D; }
+.slotbtn { font-weight: 700; }
+.slotbtn svg { stroke-width: 2.5; }

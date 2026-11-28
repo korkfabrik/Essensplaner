@@ -125,6 +125,10 @@ Aufbau wie in der Merker-App: oben eine Statuskarte (Verbindung, Home-Assistant-
 
 Neueste Version oben. Bei jeder Änderung einen neuen Abschnitt "### Version x.y.z" direkt unter dieser Zeile einfügen.
 
+### Version 1.9.8
+
+- Mahlzeit-Knöpfe („+ Mittag“, „+ Abend“ und die Auswahl beim Verschieben, Einplanen und bei Resten) mit mehr Kontrast, im hellen und im dunklen Modus: kräftigere Schrift, sichtbarer Rand, eigener Hintergrund.
+
 ### Version 1.9.7
 
 - Dunkelmodus: Die leeren Knöpfe „Mittag“ und „Abend“ im Wochenplan und die Mahlzeit-Knöpfe beim Verschieben, Einplanen und bei Resten sind heller und besser lesbar.
