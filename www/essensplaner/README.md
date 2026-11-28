@@ -125,6 +125,10 @@ Aufbau wie in der Merker-App: oben eine Statuskarte (Verbindung, Home-Assistant-
 
 Neueste Version oben. Bei jeder Änderung einen neuen Abschnitt "### Version x.y.z" direkt unter dieser Zeile einfügen.
 
+### Version 1.9.7
+
+- Dunkelmodus: Die leeren Knöpfe „Mittag“ und „Abend“ im Wochenplan und die Mahlzeit-Knöpfe beim Verschieben, Einplanen und bei Resten sind heller und besser lesbar.
+
 ### Version 1.9.6
 
 - Nach dem Abhaken mit der Kochmütze erscheint 8 Sekunden lang ein Fenster: 1 bis 5 Sterne für das Gericht und Rückgängig. Die Bewertung steht beim Rezept.

@@ -767,3 +767,14 @@ input[type="password"], input:not([type]), select, textarea { border: 1.5px soli
 /* 1.9.6 Reste im Plan */
 .restbadge { color: var(--accent-text); font-weight: 700; }
 .mvslot.isdef { border-color: var(--accent); color: var(--accent-text); font-weight: 700; }
+
+/* 1.9.7 Leere Mahlzeit-Knöpfe und Mahlzeit-Auswahl im Dunkelmodus heller */
+:root { --slot-fg: var(--muted); --slot-border: var(--border-strong); --slot-bg: transparent; --mv-bg: var(--surface); --mv-border: var(--border); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --slot-fg: #DAD5CA; --slot-border: #7A7468; --slot-bg: rgba(255, 255, 255, 0.04); --mv-bg: #2B2A26; --mv-border: #57534A; }
+}
+:root[data-theme="dark"] { --slot-fg: #DAD5CA; --slot-border: #7A7468; --slot-bg: rgba(255, 255, 255, 0.04); --mv-bg: #2B2A26; --mv-border: #57534A; }
+.slotbtn { color: var(--slot-fg); border-color: var(--slot-border); background: var(--slot-bg); }
+.mvslot { background: var(--mv-bg); border-color: var(--mv-border); }
+.mvslot.taken { background: var(--accent-soft); border-color: var(--accent-border); }
+.mvslot.isdef { border-color: var(--accent); }
