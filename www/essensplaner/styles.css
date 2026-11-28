@@ -835,3 +835,7 @@ input[type="password"], input:not([type]), select, textarea { border: 1.5px soli
 .ecard h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ecard .chkbox { margin: -6px 0 -6px 0; }
 .ecard .buybox { margin: -6px 0 -6px -4px; }
+.dayempty .daycal .cn { font-size: 23px; }
+.dayempty .daycal .cw { font-size: 12px; }
+.dayempty .daycal { padding: 7px 0 8px; }
+.dayempty .daybody { align-self: center; }
