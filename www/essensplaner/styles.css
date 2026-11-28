@@ -831,3 +831,7 @@ input[type="password"], input:not([type]), select, textarea { border: 1.5px soli
 .daycol { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
 .dayadd { height: 38px; display: grid; place-items: center; border-radius: 12px; border: 1.5px dashed var(--slot-border); background: var(--slot-bg); color: var(--slot-fg); padding: 0; }
 
+/* Gerichtname einzeilig mit … am Ende, Knöpfe mit normalem Abstand zum Kartenrand */
+.ecard h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ecard .chkbox { margin: -6px 0 -6px 0; }
+.ecard .buybox { margin: -6px 0 -6px -4px; }
