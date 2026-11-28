@@ -737,6 +737,17 @@
   }
 
   /* ---------- Ansicht: Woche ---------- */
+  /* + unter dem Datum: Mahlzeit wählen. Belegte Mahlzeiten gehen auch, dann kommt ein zweites Gericht dazu. */
+  function openDayAdd(d) {
+    const dt = parseYmd(d);
+    S.sheet = { type: 'dayadd', date: d };
+    showSheet(WD_LONG[dt.getDay()] + ', ' + dt.getDate() + '. ' + MON[dt.getMonth()] + ' planen',
+      '<div class="menu-group" style="margin:0">' + activeSlots().map((sl) => {
+        const names = eventsOn(d, sl.key).map(entryName);
+        return '<button class="menu-row press" type="button" data-a="pick" data-d="' + d + '" data-slot="' + esc(sl.key) + '"><span class="menu-text"><span class="menu-title">' +
+          esc(sl.label) + (names.length ? ' · weiteres Gericht' : '') + '</span><span class="menu-summary">' + esc(names.length ? 'schon geplant: ' + names.join(', ') : 'noch frei') + '</span></span>' + ic('plus', 20) + '</button>';
+      }).join('') + '</div>');
+  }
   const CAT_CLASS = { fleisch: 'cat-fleisch', fisch: 'cat-fisch', vegetarisch: 'cat-vegi', vegan: 'cat-vegi' };
   /* Ein Gericht als Karte, die sich wischen lässt (swipe.js). Heute voll, andere Tage kompakt. */
   function entryCard(ev, multi, full) {
@@ -758,13 +769,13 @@
     // Gekochte Gerichte zeigen nur noch den Titel, damit die Ansicht kompakt bleibt
     if (cooked) { meta.length = 0; zut = ''; }
     const eyebrow = multi && !cooked ? esc(sl.label) : '';
-    // Links: Kochmütze = gekocht, darunter Tasche = eingekauft (nur solange nicht gekocht)
-    const box = '<div class="marks"><button type="button" class="chkbox' + (cooked ? ' on' : '') + '" data-a="cook" data-uid="' + esc(ev.uid) + '" role="checkbox" aria-checked="' + cooked + '" aria-label="' + esc(entryName(ev)) + ': ' + (cooked ? 'gekocht, antippen für offen' : 'nicht gekocht, antippen für gekocht') + '" title="Gekocht"><span class="cb">' + ic('hat', 20) + '</span></button>' +
-      (cooked ? '' : '<button type="button" class="buybox' + (ev.eingekauft ? ' on' : '') + '" data-a="buy" data-uid="' + esc(ev.uid) + '" role="checkbox" aria-checked="' + !!ev.eingekauft + '" aria-label="' + esc(entryName(ev)) + ': ' + (ev.eingekauft ? 'eingekauft, antippen für nicht eingekauft' : 'nicht eingekauft, antippen für eingekauft') + '" title="Eingekauft"><span class="bb">' + ic('bag', 16) + '</span></button>') + '</div>';
+    // Links Tasche = eingekauft (nur solange nicht gekocht), rechts Kochmütze = gekocht. Alles in einer Zeile.
+    const cookBtn = '<button type="button" class="chkbox' + (cooked ? ' on' : '') + '" data-a="cook" data-uid="' + esc(ev.uid) + '" role="checkbox" aria-checked="' + cooked + '" aria-label="' + esc(entryName(ev)) + ': ' + (cooked ? 'gekocht, antippen für offen' : 'nicht gekocht, antippen für gekocht') + '" title="Gekocht"><span class="cb">' + ic('hat', 20) + '</span></button>';
+    const buyBtn = cooked ? '' : ('<button type="button" class="buybox' + (ev.eingekauft ? ' on' : '') + '" data-a="buy" data-uid="' + esc(ev.uid) + '" role="checkbox" aria-checked="' + !!ev.eingekauft + '" aria-label="' + esc(entryName(ev)) + ': ' + (ev.eingekauft ? 'eingekauft, antippen für nicht eingekauft' : 'nicht eingekauft, antippen für eingekauft') + '" title="Eingekauft"><span class="bb">' + ic('bag', 16) + '</span></button>');
     return '<div class="swipe' + (isToday ? ' today' : '') + '" data-uid="' + esc(ev.uid) + '" data-cooked="' + cooked + '"><div class="swipe-bg" aria-hidden="true"></div>' +
       '<article class="card ecard ' + (CAT_CLASS[r && r.kategorie] || 'cat-none') + (full ? '' : ' compact') + (cooked ? ' done' : '') + '">' +
-      '<div class="crow">' + box + '<div class="ctext" data-a="entry" data-uid="' + esc(ev.uid) + '" role="button" tabindex="0" aria-label="Optionen für ' + esc(entryName(ev)) + '">' + (eyebrow ? '<span class="eyebrow">' + eyebrow + '</span>' : '') +
-      '<h2>' + esc(entryName(ev)) + '</h2>' + (meta.length ? '<div class="meta">' + meta.join('') + '</div>' : '') + '</div></div>' +
+      '<div class="crow">' + buyBtn + '<div class="ctext" data-a="entry" data-uid="' + esc(ev.uid) + '" role="button" tabindex="0" aria-label="Optionen für ' + esc(entryName(ev)) + '">' + (eyebrow ? '<span class="eyebrow">' + eyebrow + '</span>' : '') +
+      '<h2>' + esc(entryName(ev)) + '</h2>' + (meta.length ? '<div class="meta">' + meta.join('') + '</div>' : '') + '</div>' + cookBtn + '</div>' +
       (zut ? '<p class="zut" data-a="entry" data-uid="' + esc(ev.uid) + '">' + esc(zut) + '</p>' : '') + (ev.notiz && !cooked ? '<p class="note" data-a="entry" data-uid="' + esc(ev.uid) + '">' + esc(ev.notiz) + '</p>' : '') +
       '</article></div>';
   }
@@ -782,11 +793,11 @@
       body += empty.length > 1 ? '<div class="slotrow">' + empty.join('') + '</div>' : empty[0];
       empty = [];
     };
-    const hdrMode = multi && daySlots(d).some((k) => eventsOn(d, k).length) && daySlots(d).some((k) => !eventsOn(d, k).length);
-    let hdrBtns = '';
+    // Steht schon ein Gericht da, gibt es keine Knöpfe für leere Mahlzeiten, sondern ein + unter dem Datum
+    const hasAny = eventsOn(d).length > 0;
     daySlots(d).forEach((k) => {
       const list = eventsOn(d, k);
-      if (hdrMode && !list.length) { hdrBtns += '<button class="slotbtn mini" data-a="pick" data-d="' + d + '" data-slot="' + esc(k) + '">' + ic('plus', 16) + esc(slotOf(k).label) + '</button>'; return; }
+      if (hasAny && !list.length) return;
       if (list.length) { flush(); body += list.map((e) => entryCard(e, multi, d === t)).join(''); }
       else empty.push('<button class="slotbtn" data-a="pick" data-d="' + d + '" data-slot="' + esc(k) + '">' + ic('plus', 18) + (multi ? '<span>' + esc(slotOf(k).label) + '<span class="pl"> planen</span></span>' : 'Gericht planen') + '</button>');
     });
@@ -798,8 +809,10 @@
     const cal = '<div class="dayhead daycal' + (d === t ? ' today' : '') + (wd === 0 || wd === 6 ? ' we' : '') + '"' + (d === t ? ' aria-current="date"' : '') +
       ' aria-label="' + esc(WD_LONG[wd] + ', ' + dt.getDate() + '. ' + MON[dt.getMonth()]) + '">' +
       '<span class="cw">' + WD[wd] + '</span><b class="cn">' + dt.getDate() + '</b>' + (near ? '<em class="cl">' + esc(dayLabel(d)) + '</em>' : '') + '</div>';
-    return '<section class="daysec' + (allEmpty ? ' dayempty' : '') + '" data-day="' + d + '">' + cal +
-      '<div class="daybody">' + (hdrBtns ? '<div class="hdrbtns">' + hdrBtns + '</div>' : '') + body + '</div></section>';
+    const one = activeSlots().length === 1 ? activeSlots()[0].key : '';
+    const add = hasAny ? '<button type="button" class="dayadd press" ' + (one ? 'data-a="pick" data-slot="' + esc(one) + '"' : 'data-a="dayadd"') + ' data-d="' + d + '" aria-label="Weiteres Gericht am ' + esc(WD_LONG[wd]) + ' planen">' + ic('plus', 20) + '</button>' : '';
+    return '<section class="daysec' + (allEmpty ? ' dayempty' : '') + '" data-day="' + d + '"><div class="daycol">' + cal + add + '</div>' +
+      '<div class="daybody">' + body + '</div></section>';
   }
 
   function viewWoche() {
@@ -2043,6 +2056,7 @@
       render();
     }),
     pick: (el) => { if (needOnline()) openPicker(el.dataset.d, el.dataset.slot); },
+    dayadd: (el) => { if (needOnline()) openDayAdd(el.dataset.d); },
     pickrecipe: (el) => run(async () => {
       const sh = S.sheet;
       const r = recipeById(el.dataset.uid);

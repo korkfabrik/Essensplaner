@@ -8,7 +8,12 @@ with start() as T:
     pg.goto(U+'#woche'); pg.wait_for_timeout(1000)
     def addfree(name):
         J("document.querySelector('[data-a=nav][data-v=woche]').click()"); pg.wait_for_timeout(400)
-        J("document.querySelector('.slotbtn').click()"); pg.wait_for_timeout(400)
+        # Leerer Mahlzeit-Knopf, sonst das + unter dem Datum und dort die erste Mahlzeit
+        if J("!!document.querySelector('.slotbtn')"):
+            J("document.querySelector('.slotbtn').click()"); pg.wait_for_timeout(400)
+        else:
+            J("document.querySelector('.dayadd').click()"); pg.wait_for_timeout(300)
+            J("document.querySelector('.sheet [data-a=pick]').click()"); pg.wait_for_timeout(400)
         pg.fill('#pq',name); pg.wait_for_timeout(200); pg.keyboard.press('Enter'); pg.wait_for_timeout(900)
     def cnt():
         return int(J("document.querySelector('.freebtn .cnt') ? document.querySelector('.freebtn .cnt').textContent : '0'") or 0)

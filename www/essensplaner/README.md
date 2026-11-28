@@ -130,6 +130,8 @@ Neueste Version oben. Bei jeder Änderung einen neuen Abschnitt "### Version x.y
 - Wochenplan übersichtlicher: Jeder Tag hat links ein Kalenderblatt mit Wochentag und Datum, heute in Akzentfarbe, Samstag und Sonntag mit getöntem Kürzel. Zwischen den Tagen steht eine feine Linie.
 - Schlankere Karten: Die Kategorie zeigt nur noch der Farbmarker. Dauer steht nur heute, Portionen nur, wenn sie vom Standard abweichen. „Aufwand“ und „Freier Eintrag“ fallen weg.
 - Das Menü „…“ ist weg. Ein Tipp auf die Karte öffnet jetzt die Optionen, dort gibt es „Rezept anzeigen“.
+- Karte in einer Zeile: Tasche (eingekauft) links, Kochmütze (gekocht) rechts. Die Karten werden dadurch flacher.
+- Steht an einem Tag schon ein Gericht, gibt es unter dem Datum ein +. Es fragt nach Mittag oder Abend. So lassen sich auch zwei Gerichte für dieselbe Mahlzeit planen. Tage ohne Gericht zeigen weiter die großen Knöpfe.
 
 ### Version 1.9.10
 
