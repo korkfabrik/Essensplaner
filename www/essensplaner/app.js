@@ -805,10 +805,10 @@
     // Ist der ganze Tag leer, steht alles in einer schmalen Zeile: Datum links, Knöpfe rechts
     const allEmpty = multi && daySlots(d).every((k) => !eventsOn(d, k).length);
     const wd = dt.getDay();
-    // Kalenderblatt links: Wochentag kurz, Tageszahl, darunter Heute/Morgen/Gestern
+    // Kalenderblatt links: oben klein Heute/Morgen/Gestern, Wochentag groß, darunter klein das Datum
     const cal = '<div class="dayhead daycal' + (d === t ? ' today' : '') + (wd === 0 || wd === 6 ? ' we' : '') + '"' + (d === t ? ' aria-current="date"' : '') +
       ' aria-label="' + esc(WD_LONG[wd] + ', ' + dt.getDate() + '. ' + MON[dt.getMonth()]) + '">' +
-      '<span class="cw">' + WD[wd] + '</span><b class="cn">' + dt.getDate() + '</b>' + (near ? '<em class="cl">' + esc(dayLabel(d)) + '</em>' : '') + '</div>';
+      (near ? '<em class="cl">' + esc(dayLabel(d)) + '</em>' : '') + '<b class="cw">' + WD[wd] + '</b><span class="cn">' + dt.getDate() + '. ' + MON_S[dt.getMonth()] + '</span></div>';
     const one = activeSlots().length === 1 ? activeSlots()[0].key : '';
     const add = hasAny ? '<button type="button" class="dayadd press" ' + (one ? 'data-a="pick" data-slot="' + esc(one) + '"' : 'data-a="dayadd"') + ' data-d="' + d + '" aria-label="Weiteres Gericht am ' + esc(WD_LONG[wd]) + ' planen">' + ic('plus', 20) + '</button>' : '';
     return '<section class="daysec' + (allEmpty ? ' dayempty' : '') + '" data-day="' + d + '"><div class="daycol">' + cal + add + '</div>' +

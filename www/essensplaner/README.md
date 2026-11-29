@@ -125,6 +125,10 @@ Aufbau wie in der Merker-App: oben eine Statuskarte (Verbindung, Home-Assistant-
 
 Neueste Version oben. Bei jeder Änderung einen neuen Abschnitt "### Version x.y.z" direkt unter dieser Zeile einfügen.
 
+### Version 1.10.1
+
+- Kalenderblatt im Wochenplan: Der Wochentag steht groß, das Datum klein darunter mit Monat („14. Nov“). Heute und Morgen stehen klein darüber.
+
 ### Version 1.10.0
 
 - Wochenplan übersichtlicher: Jeder Tag hat links ein Kalenderblatt mit Wochentag und Datum, heute in Akzentfarbe, Samstag und Sonntag mit getöntem Kürzel. Zwischen den Tagen steht eine feine Linie.

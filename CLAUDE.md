@@ -59,7 +59,7 @@ Anmeldung per OAuth2 über die HA-Login-Seite (wie das HA-Frontend), kein Long-L
 - Stil "Notiz": Hintergrund `#FBFAF7`, weiße Karten, Rand `#E5E0D6`, Kategorie als Textmarker hinter dem Namen (`--m-fleisch` usw.). Dunkelmodus vorhanden.
 - Akzentfarbe aus `theme.js` (`--accent`, `--accent-text`, `--accent-soft`, `--accent-border`, `--on-accent`). "Heute" in Akzentfarbe.
 - Gekochte Gerichte: durchgestrichen, nur Titel. Kochmütze = gekocht, Tasche = eingekauft.
-- Leere Tage einzeilig, bei halb geplantem Tag sitzt der leere Platz als kleiner Knopf in der Kopfzeile.
+- Wochenplan (seit 1.10): links je Tag ein Kalenderblatt (Wochentag groß, Datum klein, heute in Akzentfarbe, Wochenende getönt). Karte einzeilig: Tasche links, Name (einzeilig mit …), Kochmütze rechts, Tipp auf die Karte öffnet das Menü. Leere Tage zeigen große Mittag/Abend-Knöpfe, belegte Tage ein + unter dem Datum (auch für ein zweites Gericht).
 - Ablage (Gerichte ohne Tag) immer sichtbar, in Akzentfarbe.
 
 ## Tests

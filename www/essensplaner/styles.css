@@ -839,3 +839,12 @@ input[type="password"], input:not([type]), select, textarea { border: 1.5px soli
 .dayempty .daycal .cw { font-size: 12px; }
 .dayempty .daycal { padding: 7px 0 8px; }
 .dayempty .daybody { align-self: center; }
+
+/* 1.10.1 Kalenderblatt: Wochentag groß, Datum klein darunter */
+.daysec, .daysec.dayempty { grid-template-columns: 64px minmax(0, 1fr); }
+.daycal .cw, .dayempty .daycal .cw { font-size: 24px; font-weight: 800; letter-spacing: -0.01em; text-transform: none; color: var(--text); line-height: 1.1; }
+.daycal .cn, .dayempty .daycal .cn { font-size: 11.5px; font-weight: 700; color: var(--muted); white-space: nowrap; line-height: 1.3; }
+.daycal .cl { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; margin: 0 0 1px; }
+.daycal.we .cw { color: var(--accent-text); }
+.daycal.today .cw, .daycal.today .cn, .daycal.today .cl { color: var(--on-accent); }
+

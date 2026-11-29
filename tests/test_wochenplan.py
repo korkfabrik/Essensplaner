@@ -9,9 +9,9 @@ with start() as T:
     pg, J, ok, errs, U, sent = T.pg, T.J, T.ok, T.errs, T.U, T.sent
     pg.goto(U + '#woche'); pg.wait_for_timeout(1000)
 
-    cal = J("[...document.querySelectorAll('.daycal')].map(c=>c.querySelector('.cw').textContent+' '+c.querySelector('.cn').textContent)")
-    ok('Kalenderblätter Sa bis Mi', cal == ['Sa 14', 'So 15', 'Mo 16', 'Di 17', 'Mi 18'], cal)
-    ok('Heute hervorgehoben', J("document.querySelector('.daycal.today .cn').textContent") == '14')
+    cal = J("[...document.querySelectorAll('.daycal')].map(c=>c.querySelector('.cw').textContent+' / '+c.querySelector('.cn').textContent)")
+    ok('Kalenderblätter: Wochentag groß, Datum klein', cal == ['Sa / 14. Nov', 'So / 15. Nov', 'Mo / 16. Nov', 'Di / 17. Nov', 'Mi / 18. Nov'], cal)
+    ok('Heute hervorgehoben', J("document.querySelector('.daycal.today .cn').textContent") == '14. Nov' and J("document.querySelector('.daycal.today .cl').textContent") == 'Heute')
     ok('Wochenende markiert', J("document.querySelectorAll('.daycal.we').length") == 2)
 
     order = J("[...document.querySelector('.swipe[data-uid=w0] .crow').children].map(c=>c.className.split(' ')[0])")
