@@ -865,4 +865,6 @@ html { touch-action: manipulation; }
 .lane-h.sun .li { color: var(--lane-sun); }
 .lane-h.moon .li { color: var(--lane-moon); }
 .lane-h i { flex: 1; height: 1px; background: var(--border); }
+.lane-h.free { opacity: 0.75; }
+.lane-h .lf { font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted); }
 

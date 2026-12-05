@@ -786,10 +786,11 @@
   }
 
   /* Bereichskopf je Mahlzeit mit Gerichten: Sonne bis 15 Uhr, sonst Mond, dann Name und feine Linie */
-  function laneHead(k) {
+  function laneHead(k, free) {
     const sl = slotOf(k);
     const day = parseInt(sl.start, 10) < 15;
-    return '<div class="lane-h ' + (day ? 'sun' : 'moon') + '"><span class="li">' + ic(day ? 'sun' : 'moon', 15) + '</span><span class="ln">' + esc(sl.label) + '</span><i></i></div>';
+    return '<div class="lane-h ' + (day ? 'sun' : 'moon') + (free ? ' free' : '') + '"><span class="li">' + ic(day ? 'sun' : 'moon', 15) + '</span><span class="ln">' + esc(sl.label) + '</span>' +
+      (free ? '<span class="lf">frei</span>' : '') + '<i></i></div>';
   }
 
   /* Ein Tag: Kopfzeile (heute hervorgehoben) und darunter Gerichte oder Platz zum Planen */
@@ -809,7 +810,8 @@
     const hasAny = eventsOn(d).length > 0;
     daySlots(d).forEach((k) => {
       const list = eventsOn(d, k);
-      if (hasAny && !list.length) return;
+      // Leere Mahlzeit an einem belegten Tag: nur der Abend zeigt seine Zeile (als frei), geplant wird über das + links
+      if (hasAny && !list.length) { if (k === fillSlot()) { flush(); body += laneHead(k, true); } return; }
       if (list.length) { flush(); body += laneHead(k) + list.map((e) => entryCard(e, multi, d === t)).join(''); }
       else empty.push('<button class="slotbtn" data-a="pick" data-d="' + d + '" data-slot="' + esc(k) + '">' + ic('plus', 18) + (multi ? '<span>' + esc(slotOf(k).label) + '<span class="pl"> planen</span></span>' : 'Gericht planen') + '</button>');
     });

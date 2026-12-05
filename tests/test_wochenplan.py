@@ -48,6 +48,13 @@ with start() as T:
     ok('Bereiche nur für belegte Mahlzeiten', lanes == ['14:Abend', '15:Abend', '16:', '17:', '18:'], lanes)
     ok('Keine Mahlzeit-Zeile auf der Karte', not J("!!document.querySelector('.ecard .eyebrow')"))
     ok('Abend mit Mond', J("!!document.querySelector('.daysec[data-day=\"2026-11-14\"] .lane-h.moon')"))
+    # Nur Mittag geplant: Abend-Zeile erscheint als frei, ohne eigenen Knopf
+    J("document.querySelector('.slotbtn[data-d=\"2026-11-16\"][data-slot=mittag]').click()"); pg.wait_for_timeout(400)
+    pg.fill('#pq', 'Kürbissuppe'); pg.wait_for_timeout(200)
+    J("document.querySelector('#plist [data-a=pickrecipe]').click()"); pg.wait_for_timeout(900)
+    mo = J("[...document.querySelectorAll('.daysec[data-day=\"2026-11-16\"] .lane-h')].map(l=>l.className.replace('lane-h ','')+':'+l.textContent.trim())")
+    ok('Nur Mittag: Abend-Zeile als frei', len(mo) == 2 and mo[0] == 'sun:Mittag' and mo[1].startswith('moon free:Abend') and mo[1].endswith('frei'), mo)
+    ok('Freie Abend-Zeile ohne eigenen Knopf', not J("!!document.querySelector('.daysec[data-day=\"2026-11-16\"] .slotbtn')") and J("!!document.querySelector('.daysec[data-day=\"2026-11-16\"] .dayadd')"))
 
     # Gekocht: Tasche verschwindet, Kochmütze bleibt rechts
     J("document.querySelector('.swipe[data-uid=w0] .chkbox').click()"); pg.wait_for_timeout(700)
