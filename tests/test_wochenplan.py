@@ -43,6 +43,12 @@ with start() as T:
     names = J("[...document.querySelectorAll('.daysec[data-day=\"2026-11-15\"] .ecard h2')].map(h=>h.textContent)")
     ok('Beide Gerichte am Sonntag sichtbar', sorted(names) == ['Chili con Carne', 'Kürbissuppe'], names)
 
+    # Bereiche je Mahlzeit: nur Mahlzeiten mit Gerichten, keine Mahlzeit-Zeile mehr auf der Karte
+    lanes = J("[...document.querySelectorAll('.daysec')].map(s=>s.dataset.day.slice(-2)+':'+[...s.querySelectorAll('.lane-h .ln')].map(l=>l.textContent).join('+'))")
+    ok('Bereiche nur für belegte Mahlzeiten', lanes == ['14:Abend', '15:Abend', '16:', '17:', '18:'], lanes)
+    ok('Keine Mahlzeit-Zeile auf der Karte', not J("!!document.querySelector('.ecard .eyebrow')"))
+    ok('Abend mit Mond', J("!!document.querySelector('.daysec[data-day=\"2026-11-14\"] .lane-h.moon')"))
+
     # Gekocht: Tasche verschwindet, Kochmütze bleibt rechts
     J("document.querySelector('.swipe[data-uid=w0] .chkbox').click()"); pg.wait_for_timeout(700)
     order = J("[...document.querySelector('.swipe[data-uid=w0] .crow').children].map(c=>c.className.split(' ')[0])")

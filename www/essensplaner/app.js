@@ -154,7 +154,9 @@
     trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
     hat: '<path d="M6 14.5c-2.3-.6-3.6-2.8-2.9-5 .7-2.1 2.9-3.2 4.9-2.6C8.6 4.8 10.2 3.5 12 3.5s3.4 1.3 4 3.4c2-.6 4.2.5 4.9 2.6.7 2.2-.6 4.4-2.9 5"/><path d="M6 14.5V20h12v-5.5"/><path d="M6 17h12"/>',
     bag: '<path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>',
-    star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>'
+    star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>'
   };
   const ic = (n, size) => '<svg width="' + (size || 20) + '" height="' + (size || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[n] + '</svg>';
 
@@ -757,7 +759,6 @@
   /* Ein Gericht als Karte, die sich wischen lässt (swipe.js). Heute voll, andere Tage kompakt. */
   function entryCard(ev, multi, full) {
     const r = recipeById(ev.gericht_uid);
-    const sl = slotOf(ev.slot);
     const cooked = ev.status === 'gekocht';
     const isToday = ev.date === ymd(new Date());
     // Schlank: Kategorie zeigt der Farbmarker, Dauer nur heute, Portionen nur wenn abweichend
@@ -773,16 +774,22 @@
     }
     // Gekochte Gerichte zeigen nur noch den Titel, damit die Ansicht kompakt bleibt
     if (cooked) { meta.length = 0; zut = ''; }
-    const eyebrow = multi && !cooked ? esc(sl.label) : '';
     // Links Tasche = eingekauft (nur solange nicht gekocht), rechts Kochmütze = gekocht. Alles in einer Zeile.
     const cookBtn = '<button type="button" class="chkbox' + (cooked ? ' on' : '') + '" data-a="cook" data-uid="' + esc(ev.uid) + '" role="checkbox" aria-checked="' + cooked + '" aria-label="' + esc(entryName(ev)) + ': ' + (cooked ? 'gekocht, antippen für offen' : 'nicht gekocht, antippen für gekocht') + '" title="Gekocht"><span class="cb">' + ic('hat', 20) + '</span></button>';
     const buyBtn = cooked ? '' : ('<button type="button" class="buybox' + (ev.eingekauft ? ' on' : '') + '" data-a="buy" data-uid="' + esc(ev.uid) + '" role="checkbox" aria-checked="' + !!ev.eingekauft + '" aria-label="' + esc(entryName(ev)) + ': ' + (ev.eingekauft ? 'eingekauft, antippen für nicht eingekauft' : 'nicht eingekauft, antippen für eingekauft') + '" title="Eingekauft"><span class="bb">' + ic('bag', 16) + '</span></button>');
     return '<div class="swipe' + (isToday ? ' today' : '') + '" data-uid="' + esc(ev.uid) + '" data-cooked="' + cooked + '"><div class="swipe-bg" aria-hidden="true"></div>' +
       '<article class="card ecard ' + (CAT_CLASS[r && r.kategorie] || 'cat-none') + (full ? '' : ' compact') + (cooked ? ' done' : '') + '">' +
-      '<div class="crow">' + buyBtn + '<div class="ctext" data-a="entry" data-uid="' + esc(ev.uid) + '" role="button" tabindex="0" aria-label="Optionen für ' + esc(entryName(ev)) + '">' + (eyebrow ? '<span class="eyebrow">' + eyebrow + '</span>' : '') +
+      '<div class="crow">' + buyBtn + '<div class="ctext" data-a="entry" data-uid="' + esc(ev.uid) + '" role="button" tabindex="0" aria-label="Optionen für ' + esc(entryName(ev)) + '">' +
       '<h2>' + esc(entryName(ev)) + '</h2>' + (meta.length ? '<div class="meta">' + meta.join('') + '</div>' : '') + '</div>' + cookBtn + '</div>' +
       (zut ? '<p class="zut" data-a="entry" data-uid="' + esc(ev.uid) + '">' + esc(zut) + '</p>' : '') + (ev.notiz && !cooked ? '<p class="note" data-a="entry" data-uid="' + esc(ev.uid) + '">' + esc(ev.notiz) + '</p>' : '') +
       '</article></div>';
+  }
+
+  /* Bereichskopf je Mahlzeit mit Gerichten: Sonne bis 15 Uhr, sonst Mond, dann Name und feine Linie */
+  function laneHead(k) {
+    const sl = slotOf(k);
+    const day = parseInt(sl.start, 10) < 15;
+    return '<div class="lane-h ' + (day ? 'sun' : 'moon') + '"><span class="li">' + ic(day ? 'sun' : 'moon', 15) + '</span><span class="ln">' + esc(sl.label) + '</span><i></i></div>';
   }
 
   /* Ein Tag: Kopfzeile (heute hervorgehoben) und darunter Gerichte oder Platz zum Planen */
@@ -803,7 +810,7 @@
     daySlots(d).forEach((k) => {
       const list = eventsOn(d, k);
       if (hasAny && !list.length) return;
-      if (list.length) { flush(); body += list.map((e) => entryCard(e, multi, d === t)).join(''); }
+      if (list.length) { flush(); body += laneHead(k) + list.map((e) => entryCard(e, multi, d === t)).join(''); }
       else empty.push('<button class="slotbtn" data-a="pick" data-d="' + d + '" data-slot="' + esc(k) + '">' + ic('plus', 18) + (multi ? '<span>' + esc(slotOf(k).label) + '<span class="pl"> planen</span></span>' : 'Gericht planen') + '</button>');
     });
     flush();

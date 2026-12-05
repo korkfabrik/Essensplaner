@@ -854,3 +854,15 @@ html { touch-action: manipulation; }
   input, select, textarea, .hex-input, .portions input.pfree, textarea.field-input.mono { font-size: 16px; }
 }
 
+/* 1.11.0 Gerichte je Mahlzeit unter einem Bereichskopf (nur Mahlzeiten mit Gerichten) */
+:root { --lane-sun: #B07D00; --lane-moon: #5650C2; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --lane-sun: #F5CF64; --lane-moon: #B3AEFF; } }
+:root[data-theme="dark"] { --lane-sun: #F5CF64; --lane-moon: #B3AEFF; }
+.lane-h { display: flex; align-items: center; gap: 6px; min-height: 20px; font-size: 12px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.lane-h + .swipe { margin-top: -2px; }
+.swipe + .lane-h { margin-top: 4px; }
+.lane-h .li { display: grid; place-items: center; }
+.lane-h.sun .li { color: var(--lane-sun); }
+.lane-h.moon .li { color: var(--lane-moon); }
+.lane-h i { flex: 1; height: 1px; background: var(--border); }
+
