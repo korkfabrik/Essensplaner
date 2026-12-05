@@ -2,6 +2,11 @@
 (function () {
   'use strict';
 
+  /* ---------- Kein Zoom (iPad/iPhone) ----------
+     Safari ignoriert user-scalable=no. Die Zwei-Finger-Geste kommt dort als gesture*-Ereignis und wird hier abgefangen.
+     Doppeltipp-Zoom verhindert touch-action in styles.css, Zoom in Eingabefelder die Schriftgröße 16 px. */
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach((t) => document.addEventListener(t, (e) => e.preventDefault(), { passive: false }));
+
   /* ---------- Bildschirmtastatur ----------
      Android/iOS verkleinern beim Öffnen der Tastatur oft nur den sichtbaren Bereich (visualViewport).
      Das Fenster (#sheet) richtet sich nach diesem Bereich, damit kurze Listen nicht unter der Tastatur landen. */

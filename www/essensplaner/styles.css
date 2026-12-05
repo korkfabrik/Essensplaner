@@ -848,3 +848,9 @@ input[type="password"], input:not([type]), select, textarea { border: 1.5px soli
 .daycal.we .cw { color: var(--accent-text); }
 .daycal.today .cw, .daycal.today .cn, .daycal.today .cl { color: var(--on-accent); }
 
+/* 1.10.2 Kein Zoom: Doppeltipp aus, auf iPhone/iPad Eingabefelder mit mindestens 16 px (sonst zoomt Safari beim Antippen) */
+html { touch-action: manipulation; }
+@supports (-webkit-touch-callout: none) {
+  input, select, textarea, .hex-input, .portions input.pfree, textarea.field-input.mono { font-size: 16px; }
+}
+

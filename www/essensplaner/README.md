@@ -125,6 +125,10 @@ Aufbau wie in der Merker-App: oben eine Statuskarte (Verbindung, Home-Assistant-
 
 Neueste Version oben. Bei jeder Änderung einen neuen Abschnitt "### Version x.y.z" direkt unter dieser Zeile einfügen.
 
+### Version 1.10.2
+
+- Kein Zoom mehr auf dem iPad und iPhone: weder mit zwei Fingern noch per Doppeltipp noch beim Antippen eines Eingabefelds.
+
 ### Version 1.10.1
 
 - Kalenderblatt im Wochenplan: Der Wochentag steht groß, das Datum klein darunter mit Monat („14. Nov“). Heute und Morgen stehen klein darüber.
