@@ -868,3 +868,7 @@ html { touch-action: manipulation; }
 .lane-h.free { opacity: 0.75; }
 .lane-h .lf { font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted); }
 
+/* 1.11.1 Freier Abend an einem belegten Tag: breiter Knopf unter der Zeile */
+.lane-h.free { opacity: 1; }
+.lane-add { width: 100%; min-height: 44px; margin-top: -2px; }
+

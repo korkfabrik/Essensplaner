@@ -125,6 +125,10 @@ Aufbau wie in der Merker-App: oben eine Statuskarte (Verbindung, Home-Assistant-
 
 Neueste Version oben. Bei jeder Änderung einen neuen Abschnitt "### Version x.y.z" direkt unter dieser Zeile einfügen.
 
+### Version 1.11.1
+
+- Ist an einem Tag nur Mittag geplant, steht unter „☾ Abend · frei“ jetzt ein Knopf „+ Abend planen“. So sieht man sofort, dass der Abend noch fehlt. Das + unter dem Datum bleibt.
+
 ### Version 1.11.0
 
 - Wochenplan: Die Gerichte eines Tages stehen unter „☀ Mittag“ und „☾ Abend“. Es erscheinen nur Mahlzeiten, für die etwas geplant ist, auch bei gekochten Gerichten und Resten. Weitere Gerichte kommen wie bisher über das + unter dem Datum dazu. Ist nur Mittag geplant, steht darunter „☾ Abend · frei“.

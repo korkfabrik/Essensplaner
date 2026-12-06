@@ -810,8 +810,14 @@
     const hasAny = eventsOn(d).length > 0;
     daySlots(d).forEach((k) => {
       const list = eventsOn(d, k);
-      // Leere Mahlzeit an einem belegten Tag: nur der Abend zeigt seine Zeile (als frei), geplant wird über das + links
-      if (hasAny && !list.length) { if (k === fillSlot()) { flush(); body += laneHead(k, true); } return; }
+      // Leere Mahlzeit an einem belegten Tag: nur der Abend zeigt seine Zeile (als frei) mit Knopf zum Planen. Das + links bleibt zusätzlich.
+      if (hasAny && !list.length) {
+        if (k === fillSlot()) {
+          flush();
+          body += laneHead(k, true) + '<button class="slotbtn lane-add" data-a="pick" data-d="' + d + '" data-slot="' + esc(k) + '">' + ic('plus', 18) + esc(slotOf(k).label) + ' planen</button>';
+        }
+        return;
+      }
       if (list.length) { flush(); body += laneHead(k) + list.map((e) => entryCard(e, multi, d === t)).join(''); }
       else empty.push('<button class="slotbtn" data-a="pick" data-d="' + d + '" data-slot="' + esc(k) + '">' + ic('plus', 18) + (multi ? '<span>' + esc(slotOf(k).label) + '<span class="pl"> planen</span></span>' : 'Gericht planen') + '</button>');
     });

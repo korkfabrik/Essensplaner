@@ -54,7 +54,11 @@ with start() as T:
     J("document.querySelector('#plist [data-a=pickrecipe]').click()"); pg.wait_for_timeout(900)
     mo = J("[...document.querySelectorAll('.daysec[data-day=\"2026-11-16\"] .lane-h')].map(l=>l.className.replace('lane-h ','')+':'+l.textContent.trim())")
     ok('Nur Mittag: Abend-Zeile als frei', len(mo) == 2 and mo[0] == 'sun:Mittag' and mo[1].startswith('moon free:Abend') and mo[1].endswith('frei'), mo)
-    ok('Freie Abend-Zeile ohne eigenen Knopf', not J("!!document.querySelector('.daysec[data-day=\"2026-11-16\"] .slotbtn')") and J("!!document.querySelector('.daysec[data-day=\"2026-11-16\"] .dayadd')"))
+    btns = J("[...document.querySelectorAll('.daysec[data-day=\"2026-11-16\"] .slotbtn')].map(b=>b.dataset.slot+':'+b.textContent.trim())")
+    ok('Freier Abend mit Knopf „Abend planen“, + links bleibt', btns == ['abend:Abend planen'] and J("!!document.querySelector('.daysec[data-day=\"2026-11-16\"] .dayadd')"), btns)
+    J("document.querySelector('.daysec[data-day=\"2026-11-16\"] .lane-add').click()"); pg.wait_for_timeout(400)
+    ok('Knopf öffnet Auswahl für Montagabend', J("document.querySelector('.sheet h2').textContent").startswith('Mo 16. Nov · Abend'))
+    J("document.querySelector('[data-a=closesheet]').click()"); pg.wait_for_timeout(300)
 
     # Gekocht: Tasche verschwindet, Kochmütze bleibt rechts
     J("document.querySelector('.swipe[data-uid=w0] .chkbox').click()"); pg.wait_for_timeout(700)
