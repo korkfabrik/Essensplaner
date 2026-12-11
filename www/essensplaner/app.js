@@ -1261,6 +1261,45 @@
     box.className = '';
     box.textContent = '';
   }
+  /* Popup wegwischen: nach unten oder zur Seite. Solange der Finger drauf ist, läuft die Zeit nicht weiter. */
+  (function rateSwipe() {
+    const box = $('#rate');
+    if (!box) return;
+    let x0 = 0, y0 = 0, dx = 0, dy = 0, down = false, moved = false;
+    const reset = () => { box.style.transform = ''; box.style.opacity = ''; box.style.transition = ''; };
+    box.addEventListener('pointerdown', (e) => {
+      down = true; moved = false; x0 = e.clientX; y0 = e.clientY; dx = 0; dy = 0;
+      clearTimeout(rateTimer);
+      box.style.transition = 'none';
+    });
+    document.addEventListener('pointermove', (e) => {
+      if (!down) return;
+      dx = e.clientX - x0; dy = Math.max(0, e.clientY - y0);
+      if (Math.abs(dx) > 8 || dy > 8) moved = true;
+      if (!moved) return;
+      const off = Math.abs(dx) > dy ? 'translate(calc(-50% + ' + dx + 'px), 0)' : 'translate(-50%, ' + dy + 'px)';
+      box.style.transform = off;
+      box.style.opacity = String(Math.max(0.2, 1 - Math.max(Math.abs(dx), dy) / 220));
+    });
+    const end = () => {
+      if (!down) return;
+      down = false;
+      if (moved && (Math.abs(dx) > 70 || dy > 50)) {
+        box.style.transition = 'transform 0.16s ease-out, opacity 0.16s ease-out';
+        box.style.transform = Math.abs(dx) > dy ? 'translate(calc(-50% + ' + (dx > 0 ? 480 : -480) + 'px), 0)' : 'translate(-50%, 160px)';
+        box.style.opacity = '0';
+        setTimeout(() => { hideRating(); reset(); }, 170);
+        return;
+      }
+      reset();
+      if (!box.hidden) rateTimer = setTimeout(hideRating, RATE_MS);
+    };
+    document.addEventListener('pointerup', end);
+    document.addEventListener('pointercancel', end);
+    // Nach einem Wisch keinen Stern oder Knopf auslösen
+    box.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+  })();
+
   function showRating(r, ev) {
     const evUid = ev.uid;
     const box = $('#rate');
@@ -1286,6 +1325,13 @@
     top.className = 'rate-top';
     top.appendChild(head);
     top.appendChild(undo);
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'rate-close';
+    close.dataset.a = 'ratehide';
+    close.setAttribute('aria-label', 'Schließen');
+    close.innerHTML = ic('close', 18);
+    top.appendChild(close);
     const stars = document.createElement('div');
     stars.className = 'rate-stars';
     stars.setAttribute('role', 'group');
@@ -2140,6 +2186,7 @@
     cook: (el) => toggleCooked(el.dataset.uid),
     rate: (el) => rateRecipe(el.dataset.uid, +el.dataset.n),
     rateundo: (el) => { hideRating(); return toggleCooked(el.dataset.uid); },
+    ratehide: () => hideRating(),
     restplan: (el) => { const ev = S.events.find((e) => e.uid === el.dataset.uid); const d = restDefault(ev); return planLeftovers(el.dataset.uid, d.date, d.slot); },
     restpick: (el) => openRestPick(el.dataset.uid),
     restto: (el) => planLeftovers(el.dataset.uid, el.dataset.d, el.dataset.slot),

@@ -125,6 +125,10 @@ Aufbau wie in der Merker-App: oben eine Statuskarte (Verbindung, Home-Assistant-
 
 Neueste Version oben. Bei jeder Änderung einen neuen Abschnitt "### Version x.y.z" direkt unter dieser Zeile einfügen.
 
+### Version 1.11.2
+
+- Das Fenster nach dem Kochen (Sterne und Reste) lässt sich schließen: mit dem ✕ oben rechts oder durch Wischen nach unten oder zur Seite. Solange der Finger darauf liegt, bleibt es offen.
+
 ### Version 1.11.1
 
 - Ist an einem Tag nur Mittag geplant, steht unter „☾ Abend · frei“ jetzt ein Knopf „+ Abend planen“. So sieht man sofort, dass der Abend noch fehlt. Das + unter dem Datum bleibt.
