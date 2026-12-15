@@ -11,7 +11,8 @@ Der Nutzer liest Code gut, programmiert aber selbst wenig. Er testet auf einem P
 - Sagt er "nur Screenshots" oder "nur Mockup", wird kein Code geändert.
 - Design-Wünsche betreffen meist den Stil, nicht das Layout. Im Zweifel erst Screenshots zeigen.
 - Nach jeder Änderung: Tests laufen lassen, bei sichtbaren Änderungen Screenshot ansehen.
-- Screenshots vom Wochenplan immer mit gemischten Tagen: Tage mit einem Gericht, mit zwei Gerichten und ganz leere Tage. Immer hell und dunkel, und erst zeigen, dann auf `main`.
+- Screenshots vom Wochenplan immer mit gemischten Tagen: Tage mit einem Gericht, mit zwei Gerichten und ganz leere Tage. Immer hell und dunkel.
+- Wenn alle Tests grün sind: committen und direkt nach `main` pushen, ohne Rückfrage (wie bei Merker). Screenshots trotzdem zeigen. Entwürfe und Mockups ändern keinen Code und gehen nirgends hin.
 
 ## Pflicht bei jeder Änderung an App-Dateien
 
