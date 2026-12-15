@@ -131,6 +131,7 @@ Neueste Version oben. Bei jeder Änderung einen neuen Abschnitt "### Version x.y
 - Ablage in der Config-Liste in Home Assistant (die letzten 5 Sicherungen bleiben) oder als Datei.
 - Beim Laden wählst du: nur dieses Gerät oder auch die gemeinsamen Einstellungen für alle. Die Ablage bleibt dabei unverändert.
 - Findet die App beim Start eine neuere Sicherung, fragt sie einmal, ob sie die Einstellungen dieses Geräts übernehmen soll.
+- Plan exportieren enthält jetzt auch die Ablage (Gerichte ohne Tag), immer vollständig. Der Import ergänzt und ändert Einträge der Ablage, er löscht nichts.
 
 ### Version 1.11.2
 

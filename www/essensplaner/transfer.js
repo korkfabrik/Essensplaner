@@ -221,10 +221,15 @@
       else if (scope === 'gekocht') evs = evs.filter((e) => e.status === 'gekocht');
       evs.sort((a, b) => a.date.localeCompare(b.date) || X.slotIdx(a.slot) - X.slotIdx(b.slot));
       return JSON.stringify({
-        _anleitung: 'Export des Plans der App Essensplaner. Bearbeite oder ergänze nur die Liste „termine“ und gib sie als gültiges JSON in genau dieser Struktur zurück. Bei vorhandenen Terminen die „id“ unverändert lassen, neue Termine ohne „id“ anlegen. „gericht“ ist der Name, „gericht_id“ verknüpft mit einem Gericht aus dem Gerichte-Export (fehlt sie, wird nach dem Namen gesucht, sonst entsteht ein freier Eintrag). „datum“ als JJJJ-MM-TT. „mahlzeit“ und „status“ siehe „erlaubt“.',
+        _anleitung: 'Export des Plans der App Essensplaner. Bearbeite oder ergänze nur die Liste „termine“ und gib sie als gültiges JSON in genau dieser Struktur zurück. Bei vorhandenen Terminen die „id“ unverändert lassen, neue Termine ohne „id“ anlegen. „gericht“ ist der Name, „gericht_id“ verknüpft mit einem Gericht aus dem Gerichte-Export (fehlt sie, wird nach dem Namen gesucht, sonst entsteht ein freier Eintrag). „datum“ als JJJJ-MM-TT. „mahlzeit“ und „status“ siehe „erlaubt“. „ablage“ sind Gerichte ohne Tag: „id“ behalten, neue ohne „id“, Felder wie bei den Terminen ohne „datum“ und „mahlzeit“. Der Import ergänzt die Ablage, er löscht nichts.',
         format: 'essensplaner-plan', version: 1, erstellt: t,
         erlaubt: { mahlzeit: S.config.slots.map((s) => s.key), status: ['geplant', 'gekocht'] },
-        termine: evs.map((e) => ({ id: e.uid, datum: e.date, mahlzeit: e.slot, gericht: X.entryName(e), gericht_id: e.gericht_uid, status: e.status, portionen: e.portionen, notiz: e.notiz, eingekauft: !!e.eingekauft }))
+        termine: evs.map((e) => ({ id: e.uid, datum: e.date, mahlzeit: e.slot, gericht: X.entryName(e), gericht_id: e.gericht_uid, status: e.status, portionen: e.portionen, notiz: e.notiz, eingekauft: !!e.eingekauft })),
+        // Ablage (Gerichte ohne Tag): immer vollständig, unabhängig vom Zeitraum
+        ablage: (Array.isArray(S.config.ablage) ? S.config.ablage : []).map((a) => {
+          const r = a.gericht_uid ? S.recipes.find((x) => x.uid === a.gericht_uid) : null;
+          return { id: a.id, gericht: r ? r.name : (a.name || ''), gericht_id: a.gericht_uid || null, portionen: a.portionen || 0, eingekauft: !!a.eingekauft, notiz: a.notiz || '' };
+        })
       }, null, 2);
     }
 
@@ -236,7 +241,9 @@
     }
 
     function planPlanImport(data) {
-      const list = Array.isArray(data) ? data : (data && (data.termine || data.plan || data.events));
+      const ablIn = data && !Array.isArray(data) && Array.isArray(data.ablage) ? data.ablage : null;
+      let list = Array.isArray(data) ? data : (data && (data.termine || data.plan || data.events));
+      if (!Array.isArray(list) && ablIn) list = [];
       if (!Array.isArray(list)) return { error: 'Keine Liste „termine“ gefunden.' };
       const rByUid = new Map(S.recipes.map((r) => [r.uid, r]));
       const rByName = new Map(S.recipes.map((r) => [lc(r.name), r]));
@@ -289,6 +296,34 @@
           items.push({ status: 'new', name: name, date: date, slot: slot, meta: meta, linked: linked });
         }
       });
+      // Ablage: über ID oder Namen erkannt, neue werden ergänzt, nichts wird gelöscht
+      if (ablIn) {
+        const cur = Array.isArray(S.config.ablage) ? S.config.ablage : [];
+        const aById = new Map(cur.map((a) => [a.id, a]));
+        const aName = (a) => { const r = a.gericht_uid ? rByUid.get(a.gericht_uid) : null; return r ? r.name : (a.name || ''); };
+        const aByName = new Map(cur.map((a) => [lc(aName(a)), a]));
+        const seenA = new Set();
+        ablIn.forEach((e, i) => {
+          const label = '(Ablage ' + (i + 1) + ')';
+          if (!e || typeof e !== 'object') { items.push({ abl: true, status: 'skip', name: label, reason: 'Kein Objekt' }); return; }
+          const name0 = String(e.gericht || e.name || '').trim();
+          const gid = e.gericht_id != null && e.gericht_id !== '' ? String(e.gericht_id) : '';
+          const recipe = (gid && rByUid.get(gid)) || (name0 && rByName.get(lc(name0))) || null;
+          if (!recipe && !name0) { items.push({ abl: true, status: 'skip', name: label, reason: 'Weder Gericht noch Gericht-ID angegeben' }); return; }
+          const name = recipe ? recipe.name : name0;
+          let portionen = Math.round(parseNum(e.portionen));
+          if (!(portionen >= 1)) portionen = recipe && recipe.portionen ? recipe.portionen : S.config.standard_portionen;
+          const val = { name: name, gericht_uid: recipe ? recipe.uid : null, portionen: portionen, eingekauft: e.eingekauft === undefined ? true : !!e.eingekauft, notiz: String(e.notiz || '').trim() };
+          const target = (e.id != null && e.id !== '' && aById.get(String(e.id))) || aByName.get(lc(name)) || null;
+          const key = target ? 'u:' + target.id : 'n:' + lc(name);
+          if (seenA.has(key)) { items.push({ abl: true, status: 'skip', name: name, reason: 'Kommt in der Datei doppelt vor' }); return; }
+          seenA.add(key);
+          if (target) {
+            const same = aName(target) === name && (target.gericht_uid || null) === val.gericht_uid && (+target.portionen || 0) === portionen && !!target.eingekauft === val.eingekauft && (target.notiz || '') === val.notiz;
+            items.push({ abl: true, status: same ? 'same' : 'update', name: name, id: target.id, val: val, linked: !!recipe });
+          } else items.push({ abl: true, status: 'new', name: name, val: val, linked: !!recipe });
+        });
+      }
       const counts = { new: 0, update: 0, same: 0, skip: 0 };
       items.forEach((i) => { counts[i.status]++; });
       const ok = items.filter((i) => i.status !== 'skip');
@@ -302,13 +337,27 @@
     }
 
     async function applyPlan(plan, progress) {
-      const todo = plan.items.filter((i) => i.status === 'new' || i.status === 'update');
+      const todo = plan.items.filter((i) => !i.abl && (i.status === 'new' || i.status === 'update'));
+      const abl = plan.items.filter((i) => i.abl && (i.status === 'new' || i.status === 'update'));
       const failed = [];
       let done = 0;
       for (const it of todo) {
         try { await X.writeEvent({ uid: it.uid, date: it.date, slot: it.slot, name: it.name, meta: it.meta }); done++; }
         catch (e) { failed.push({ name: it.name, error: e.message }); }
         if (progress) progress(done + failed.length, todo.length);
+      }
+      if (abl.length) {
+        // Ablage in einem Schritt in die gemeinsame Config
+        const okA = await X.patchConfig((c) => {
+          if (!Array.isArray(c.ablage)) c.ablage = [];
+          abl.forEach((it, k) => {
+            const ex = it.id ? c.ablage.find((a) => a.id === it.id) : null;
+            if (ex) Object.assign(ex, it.val);
+            else c.ablage.push(Object.assign({ id: 'a' + Date.now().toString(36) + k.toString(36) + Math.floor(Math.random() * 1296).toString(36) }, it.val));
+          });
+          return true;
+        }, true);
+        if (okA) done += abl.length; else abl.forEach((it) => failed.push({ name: it.name, error: 'Ablage nicht gespeichert' }));
       }
       await X.loadEvents();
       return { done: done, failed: failed };

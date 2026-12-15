@@ -225,7 +225,7 @@
           section('Plan',
             '<label class="set-field"><span>Zeitraum für den Export</span><select class="field-input" id="exp_scope"><option value="alle">Alle geladenen Termine</option><option value="zukunft">Ab heute</option><option value="gekocht">Nur gekochte</option></select></label>' +
             '<div class="actions"><button class="btn press" type="button" data-a="expplan">Exportieren</button><button class="btn press" type="button" data-a="impplan">Importieren</button></div>' +
-            note('Termine werden über ihre ID oder über Datum, Mahlzeit und Name erkannt, Gerichte über ihre ID oder den Namen.')));
+            note('Der Export enthält auch die Ablage (Gerichte ohne Tag), immer vollständig. Termine werden über ihre ID oder über Datum, Mahlzeit und Name erkannt, Gerichte und Ablage über ihre ID oder den Namen. Der Import löscht nichts.')));
       }
 
       /* ----- Einstellungen sichern: Ablauf ----- */
@@ -501,6 +501,7 @@
           let sub = '';
           if (i.status === 'skip') sub = i.reason;
           else if (plan.kind === 'gerichte') sub = i.rename ? 'war: ' + i.oldName : (i.matchedBy === 'name' ? 'erkannt am Namen' : '');
+          else if (i.abl) sub = 'Ablage (ohne Tag)' + (i.linked ? '' : ' · frei');
           else sub = fmtDay(i.date) + ' · ' + X.slotLabel(i.slot) + (i.linked ? '' : ' · frei');
           return '<div class="pv-row"><span class="pv-badge ' + b[1] + '">' + b[0] + '</span><span class="pv-text"><b>' + esc(i.name) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></div>';
         }).join('');
