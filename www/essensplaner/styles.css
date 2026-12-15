@@ -877,3 +877,6 @@ html { touch-action: manipulation; }
 .rate-close { flex: none; width: 36px; height: 36px; margin: -4px -6px 0 0; display: grid; place-items: center; border: none; border-radius: 10px; background: transparent; color: #D1D5DB; padding: 0; }
 .rate-close:active { background: rgba(255, 255, 255, 0.1); }
 
+/* 1.12.0 Sichern: Erklärungen im Auswahlfenster umbrechen */
+.sheet-bkapply .menu-summary, .sheet-bklist .menu-summary { white-space: normal; overflow: visible; text-overflow: clip; }
+

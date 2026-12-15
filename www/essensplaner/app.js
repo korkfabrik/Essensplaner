@@ -602,6 +602,7 @@
       await loadConfig();
       await loadEvents();
       loadEntities().then(() => softRender());
+      SET.checkOnStart();
     } catch (e) {
       toast(e.message, true);
     }
@@ -720,6 +721,7 @@
     $('#nav').hidden = !S.auth;
     renderBanner();
     if (S.auth && S.view === 'rezepte') updateRecipeList();
+    if (S.auth && SET.afterRender) SET.afterRender();
   }
   /* Aktualisierung im Hintergrund (Abo, Reconnect): lässt offene Eingaben und den Fokus in Ruhe. */
   function softRender() {
@@ -2365,7 +2367,7 @@
   Object.assign(A, SET.actions);
 
   /* Schreibende Aktionen laufen nacheinander, ein Doppeltipp löst nichts doppelt aus. */
-  const MUTATING = ['rate', 'rateundo', 'restplan', 'restto', 'fillok', 'freelink', 'freeign', 'freeunign', 'cook', 'buy', 'pickablage', 'abto', 'abother', 'abdel', 'moveablage', 'entrycook', 'pickrecipe', 'pickfree', 'entrysave', 'entrydel', 'planok', 'saverecipe', 'delrecipe', 'shopsend', 'createent', 'cfgadd', 'cfgdel', 'moveto', 'moveother', 'impapply'];
+  const MUTATING = ['bksave', 'bkapply', 'rate', 'rateundo', 'restplan', 'restto', 'fillok', 'freelink', 'freeign', 'freeunign', 'cook', 'buy', 'pickablage', 'abto', 'abother', 'abdel', 'moveablage', 'entrycook', 'pickrecipe', 'pickfree', 'entrysave', 'entrydel', 'planok', 'saverecipe', 'delrecipe', 'shopsend', 'createent', 'cfgadd', 'cfgdel', 'moveto', 'moveother', 'impapply'];
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-a]');
     if (!el || el.disabled) return;
@@ -2456,6 +2458,8 @@
       toast('Neue Version installiert', { action: 'Neu laden', onAction: () => location.reload(), duration: 20000 });
     });
   }
+  // Browser bitten, den Speicher der App (Einstellungen, Anmeldung) nicht von selbst zu räumen
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* egal */ }
   S.loggingIn = new URLSearchParams(location.search).has('code');
   if (S.auth) loadSnapshot();
   render();

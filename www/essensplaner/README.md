@@ -125,6 +125,13 @@ Aufbau wie in der Merker-App: oben eine Statuskarte (Verbindung, Home-Assistant-
 
 Neueste Version oben. Bei jeder Änderung einen neuen Abschnitt "### Version x.y.z" direkt unter dieser Zeile einfügen.
 
+### Version 1.12.0
+
+- Einstellungen sichern, wie in Merker: unter Einstellungen > Sichern und Export. Gesichert werden die Einstellungen dieses Geräts (Listen und Kalender, Darstellung) und eine Kopie der gemeinsamen Einstellungen (Mahlzeiten, Kategorien, Küchen, Einheiten, Grundvorrat).
+- Ablage in der Config-Liste in Home Assistant (die letzten 5 Sicherungen bleiben) oder als Datei.
+- Beim Laden wählst du: nur dieses Gerät oder auch die gemeinsamen Einstellungen für alle. Die Ablage bleibt dabei unverändert.
+- Findet die App beim Start eine neuere Sicherung, fragt sie einmal, ob sie die Einstellungen dieses Geräts übernehmen soll.
+
 ### Version 1.11.2
 
 - Das Fenster nach dem Kochen (Sterne und Reste) lässt sich schließen: mit dem ✕ oben rechts oder durch Wischen nach unten oder zur Seite. Solange der Finger darauf liegt, bleibt es offen.

@@ -4,7 +4,7 @@
   'use strict';
 
   const PAGES = ['verbindung', 'planung', 'rezeptdaten', 'einkauf', 'daten', 'darstellung'];
-  const TITLES = { verbindung: 'Listen und Kalender', planung: 'Mahlzeiten', rezeptdaten: 'Rezeptdaten', einkauf: 'Einkaufsliste', daten: 'Export und Import', darstellung: 'Darstellung' };
+  const TITLES = { verbindung: 'Listen und Kalender', planung: 'Mahlzeiten', rezeptdaten: 'Rezeptdaten', einkauf: 'Einkaufsliste', daten: 'Sichern und Export', darstellung: 'Darstellung' };
   const TH = global.EPTheme;
   const THEMES = [['auto', 'Gerät'], ['light', 'Hell'], ['dark', 'Dunkel']];
 
@@ -23,8 +23,36 @@
     add: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
     cart: 'M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49A1.003 1.003 0 0 0 20 4H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z',
     del: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
-    close: 'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z'
+    close: 'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
+    download: 'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',
+    upload: 'M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z'
   };
+
+  /* ---------- Einstellungen sichern (wie in der Merker-App) ----------
+     Gesichert werden die Einstellungen dieses Geräts (BACKUP_KEYS) und eine Kopie der gemeinsamen Einstellungen
+     (ohne Ablage, das sind Daten). Ablage als Datei oder als Eintrag in der Config-Liste in HA (Titel "Einstellungen vom …"). */
+  const BACKUP_KEYS = ['essensplaner_settings', 'essensplaner_theme', 'essensplaner_accent', 'essensplaner_font'];
+  const SHARED_KEYS = ['kategorien', 'kuechen', 'einheiten', 'slots', 'standard_portionen', 'vorrat_nie', 'vorrat_opt', 'frei_ignoriert'];
+  const SEEN_KEY = 'essensplaner_config_seen';
+  const KEEP_BACKUPS = 5;
+  const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const lsSet = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* gesperrt */ } };
+  const getSeen = () => lsGet(SEEN_KEY) || '';
+  const setSeen = (iso) => { if (iso && iso > getSeen()) lsSet(SEEN_KEY, iso); };
+  function readBackup(text) {
+    let d;
+    try { d = JSON.parse(String(text || '')); } catch (e) { return null; }
+    if (!d || d.app !== 'essensplaner' || !d.settings || typeof d.settings !== 'object') return null;
+    const entries = Object.keys(d.settings).filter((k) => BACKUP_KEYS.indexOf(k) >= 0 && typeof d.settings[k] === 'string').map((k) => [k, d.settings[k]]);
+    const g = d.gemeinsam && typeof d.gemeinsam === 'object' && !Array.isArray(d.gemeinsam) ? d.gemeinsam : null;
+    return { exported: typeof d.exported === 'string' ? d.exported : '', version: typeof d.version === 'string' ? d.version : '', entries: entries, gemeinsam: g };
+  }
+  function backupDate(iso) {
+    const w = new Date(iso);
+    if (isNaN(w.getTime())) return String(iso || '');
+    const p2 = (n) => String(n).padStart(2, '0');
+    return p2(w.getDate()) + '.' + p2(w.getMonth() + 1) + '.' + w.getFullYear() + ', ' + p2(w.getHours()) + ':' + p2(w.getMinutes());
+  }
   const mi = (n, size) => '<svg width="' + (size || 24) + '" height="' + (size || 24) + '" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' + MI[n] + '"/></svg>';
   const lc = (s) => String(s || '').trim().toLowerCase();
 
@@ -68,7 +96,7 @@
           menuRow({ a: 'setpage', p: 'planung', icon: 'schedule', chevron: true, title: TITLES.planung, summary: meals + ' · ' + c.standard_portionen + ' Portionen' }) +
           menuRow({ a: 'setpage', p: 'rezeptdaten', icon: 'tag', chevron: true, title: TITLES.rezeptdaten, summary: c.kategorien.length + ' Kategorien · ' + c.kuechen.length + ' Küchen · ' + c.einheiten.length + ' Einheiten' }) +
           menuRow({ a: 'setpage', p: 'einkauf', icon: 'cart', chevron: true, title: TITLES.einkauf, summary: (c.vorrat_nie || []).length + ' nie drauf · ' + (c.vorrat_opt || []).length + ' nur optional' }) +
-          menuRow({ a: 'setpage', p: 'daten', icon: 'swap', chevron: true, title: TITLES.daten, summary: 'Gerichte und Plan als Text oder Datei' }) +
+          menuRow({ a: 'setpage', p: 'daten', icon: 'swap', chevron: true, title: TITLES.daten, summary: 'Einstellungen sichern, Gerichte und Plan als Datei' }) +
           menuRow({ a: 'setpage', p: 'darstellung', icon: 'palette', chevron: true, title: TITLES.darstellung, summary: themeName }) +
           '</div>' +
           '<div class="menu-group">' +
@@ -184,6 +212,13 @@
       /* ----- Seite: Export und Import ----- */
       function pageDaten() {
         return shell('daten',
+          section('Einstellungen sichern',
+            menuRow({ a: 'bksave', icon: 'download', action: true, title: 'In Home Assistant sichern', summary: 'Letzte Sicherung: …' }).replace('Letzte Sicherung: …', '<span id="bk_last">Letzte Sicherung: …</span>') +
+            menuRow({ a: 'bkload', icon: 'upload', action: true, title: 'Sicherung aus Home Assistant laden', summary: 'Eine der letzten ' + KEEP_BACKUPS + ' Sicherungen' }) +
+            menuRow({ a: 'bkfile', icon: 'download', title: 'Als Datei speichern', summary: 'Für später oder ein anderes Gerät' }) +
+            '<label class="menu-row press" for="bk_file"><span class="menu-icon" aria-hidden="true">' + mi('upload', 22) + '</span><span class="menu-text"><span class="menu-title">Datei laden</span><span class="menu-summary">Aus einer gesicherten Datei</span></span>' +
+            '<input type="file" id="bk_file" accept=".json,application/json" hidden></label>' +
+          note('Gesichert werden die Einstellungen dieses Geräts (Listen und Kalender, Darstellung) und eine Kopie der gemeinsamen Einstellungen (Mahlzeiten, Kategorien, Küchen, Einheiten, Grundvorrat). Die Sicherungen liegen in der Liste „' + X.S.settings.config + '“. Findet die App beim Start eine neuere Sicherung, fragt sie, ob sie die Einstellungen dieses Geräts übernehmen soll.')) +
           section('Gerichte',
             '<div class="actions"><button class="btn press" type="button" data-a="expgerichte">Exportieren</button><button class="btn press" type="button" data-a="impgerichte">Importieren</button></div>' +
             note('Der Export enthält alle Gerichte als Text im JSON-Format, auch zum Weitergeben an eine KI. Importieren ergänzt und aktualisiert Gerichte, es löscht nichts.')) +
@@ -191,6 +226,103 @@
             '<label class="set-field"><span>Zeitraum für den Export</span><select class="field-input" id="exp_scope"><option value="alle">Alle geladenen Termine</option><option value="zukunft">Ab heute</option><option value="gekocht">Nur gekochte</option></select></label>' +
             '<div class="actions"><button class="btn press" type="button" data-a="expplan">Exportieren</button><button class="btn press" type="button" data-a="impplan">Importieren</button></div>' +
             note('Termine werden über ihre ID oder über Datum, Mahlzeit und Name erkannt, Gerichte über ihre ID oder den Namen.')));
+      }
+
+      /* ----- Einstellungen sichern: Ablauf ----- */
+      function exportData() {
+        const settings = {};
+        BACKUP_KEYS.forEach((k) => { const v = lsGet(k); if (v !== null) settings[k] = v; });
+        const g = {};
+        SHARED_KEYS.forEach((k) => { if (X.S.config[k] !== undefined) g[k] = X.clone(X.S.config[k]); });
+        return { app: 'essensplaner', version: X.VERSION, exported: new Date().toISOString(), settings: settings, gemeinsam: g };
+      }
+      async function haBackups() {
+        const r = await X.ha.request({ type: 'todo/item/list', entity_id: X.S.settings.config });
+        return (r.items || []).filter((i) => i.summary !== 'config')
+          .map((i) => ({ uid: i.uid, b: readBackup(i.description) })).filter((x) => x.b && x.b.exported)
+          .sort((a, b) => (a.b.exported < b.b.exported ? 1 : -1));
+      }
+      async function saveToHa() {
+        if (!X.needOnline()) return;
+        const d = exportData();
+        await X.ha.callService('todo', 'add_item', { item: 'Einstellungen vom ' + backupDate(d.exported), description: JSON.stringify(d) }, X.S.settings.config);
+        setSeen(d.exported);
+        try {
+          const old = (await haBackups()).slice(KEEP_BACKUPS).map((x) => x.uid);
+          if (old.length) await X.ha.callService('todo', 'remove_item', { item: old }, X.S.settings.config);
+        } catch (e) { /* Aufräumen ist nicht wichtig */ }
+        X.toast('Einstellungen gesichert');
+        fillLast();
+      }
+      function fillLast() {
+        const el = document.getElementById('bk_last');
+        if (!el) return;
+        if (X.S.conn !== 'online') { el.textContent = 'Nur mit Verbindung'; return; }
+        haBackups().then((l) => { const e2 = document.getElementById('bk_last'); if (e2) e2.textContent = l.length ? 'Letzte Sicherung: ' + backupDate(l[0].b.exported) : 'Noch keine Sicherung'; })
+          .catch(() => { const e2 = document.getElementById('bk_last'); if (e2) e2.textContent = ''; });
+      }
+      async function chooseHaBackup() {
+        if (!X.needOnline()) return;
+        const list = await haBackups();
+        if (!list.length) { X.toast('Noch keine Sicherung in Home Assistant'); return; }
+        X.S.sheet = { type: 'bklist', list: list.map((x) => x.b) };
+        X.showSheet('Sicherung laden', '<div class="menu-group" style="margin:0">' + list.map((x, i) =>
+          '<button class="menu-row press" type="button" data-a="bkpick" data-i="' + i + '"><span class="menu-text"><span class="menu-title">' + esc(backupDate(x.b.exported)) + '</span>' +
+          '<span class="menu-summary">' + esc(x.b.version ? 'Essensplaner ' + x.b.version : '') + '</span></span></button>').join('') + '</div>');
+      }
+      function askApply(b) {
+        X.S.sheet = { type: 'bkapply', b: b };
+        const hasShared = b.gemeinsam && Object.keys(b.gemeinsam).length;
+        X.showSheet('Sicherung vom ' + backupDate(b.exported),
+          '<div class="menu-group" style="margin:0">' +
+          '<button class="menu-row press" type="button" data-a="bkapply" data-m="dev"><span class="menu-text"><span class="menu-title">Nur dieses Gerät</span><span class="menu-summary">Listen und Kalender, Darstellung. Danach startet die App neu.</span></span></button>' +
+          (hasShared ? '<button class="menu-row press" type="button" data-a="bkapply" data-m="all"><span class="menu-text"><span class="menu-title">Auch gemeinsame Einstellungen</span><span class="menu-summary">Zusätzlich Mahlzeiten, Kategorien, Küchen, Einheiten, Grundvorrat. Gilt für alle Geräte. Die Ablage bleibt.</span></span></button>' : '') +
+          '</div>');
+      }
+      async function applyBackup(b, withShared) {
+        if (withShared && b.gemeinsam) {
+          if (!X.needOnline()) return;
+          const g = b.gemeinsam;
+          const ok = await X.patchConfig((c) => {
+            SHARED_KEYS.forEach((k) => {
+              if (!(k in g)) return;
+              if (k === 'standard_portionen') { const n = Math.round(+g[k]); if (n >= 1 && n <= 30) c[k] = n; }
+              else if (Array.isArray(g[k])) c[k] = X.clone(g[k]);
+            });
+            return true;
+          }, true);
+          if (!ok) return;
+        }
+        const incoming = new Map(b.entries);
+        BACKUP_KEYS.forEach((k) => lsSet(k, incoming.has(k) ? incoming.get(k) : null));
+        setSeen(b.exported);
+        X.closeSheet();
+        X.toast('Einstellungen übernommen, starte neu …');
+        setTimeout(() => location.reload(), 600);
+      }
+      function saveFile() {
+        const d = exportData();
+        const blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = 'essensplaner-einstellungen-' + X.ymd(new Date()) + '.json';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        X.toast('Datei wird gespeichert');
+      }
+      /* Beim Start einmal je neuerer Sicherung fragen (nur Einstellungen dieses Geräts) */
+      let startChecked = false;
+      async function checkOnStart() {
+        if (startChecked || X.S.conn !== 'online') return;
+        startChecked = true;
+        let list;
+        try { list = await haBackups(); } catch (e) { return; }
+        const b = list[0] && list[0].b;
+        if (!b || b.exported <= getSeen() || X.S.sheet) return;
+        const yes = await X.confirmSheet({ title: 'Gesicherte Einstellungen gefunden',
+          hint: 'Sicherung vom ' + backupDate(b.exported) + '. Übernehmen ersetzt die Einstellungen dieses Geräts (Listen und Kalender, Darstellung).', label: 'Übernehmen und neu starten' });
+        setSeen(b.exported);
+        if (yes) applyBackup(b, false);
       }
 
       function view() {
@@ -265,6 +397,15 @@
           const wrap = inp.closest('.ent-custom');
           if (t.value === '__custom') { wrap.classList.remove('is-hidden'); inp.focus(); }
           else { inp.value = t.value; wrap.classList.add('is-hidden'); }
+          return true;
+        }
+        if (t.id === 'bk_file') {
+          const f = t.files && t.files[0];
+          if (f) {
+            const fr = new FileReader();
+            fr.onload = () => { const b = readBackup(fr.result); t.value = ''; if (!b) { X.toast('Keine Essensplaner-Sicherung', true); return; } askApply(b); };
+            fr.readAsText(f);
+          }
           return true;
         }
         if (t.id === 'imp_file') {
@@ -402,6 +543,11 @@
       }
 
       const actions = {
+        bksave: () => saveToHa().catch((e) => X.toast('Nicht gesichert: ' + e.message, true)),
+        bkload: () => chooseHaBackup().catch((e) => X.toast(e.message, true)),
+        bkpick: (el) => { const sh = X.S.sheet; const b = sh && sh.list && sh.list[+el.dataset.i]; if (b) askApply(b); },
+        bkapply: (el) => { const sh = X.S.sheet; if (sh && sh.b) return applyBackup(sh.b, el.dataset.m === 'all'); },
+        bkfile: () => saveFile(),
         expgerichte: () => exportSheet('gerichte'),
         expplan: () => exportSheet('plan'),
         impgerichte: () => importSheet('gerichte'),
@@ -449,7 +595,7 @@
         }
         return false;
       }
-      return { view: view, actions: actions, onChange: onChange, onInput: onInput, PAGES: PAGES };
+      return { view: view, actions: actions, onChange: onChange, onInput: onInput, PAGES: PAGES, checkOnStart: checkOnStart, afterRender: () => { if (X.S.view === 'settings' && X.S.page === 'daten') fillLast(); } };
     }
   };
 })(window);
