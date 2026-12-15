@@ -273,7 +273,7 @@
         const name = recipe ? recipe.name : name0;
         const status = STATUS_DONE.indexOf(lc(e.status)) >= 0 ? 'gekocht' : 'geplant';
         let portionen = Math.round(parseNum(e.portionen));
-        if (!(portionen >= 0)) portionen = recipe ? recipe.portionen : S.config.standard_portionen;
+        if (!(portionen >= 1)) portionen = S.config.standard_portionen;
         const notiz = String(e.notiz || '').trim();
         const sig = date + '|' + slot + '|' + lc(name);
         let target = e.id != null && e.id !== '' ? eByUid.get(String(e.id)) : null;
@@ -312,7 +312,7 @@
           if (!recipe && !name0) { items.push({ abl: true, status: 'skip', name: label, reason: 'Weder Gericht noch Gericht-ID angegeben' }); return; }
           const name = recipe ? recipe.name : name0;
           let portionen = Math.round(parseNum(e.portionen));
-          if (!(portionen >= 1)) portionen = recipe && recipe.portionen ? recipe.portionen : S.config.standard_portionen;
+          if (!(portionen >= 1)) portionen = S.config.standard_portionen;
           const val = { name: name, gericht_uid: recipe ? recipe.uid : null, portionen: portionen, eingekauft: e.eingekauft === undefined ? true : !!e.eingekauft, notiz: String(e.notiz || '').trim() };
           const target = (e.id != null && e.id !== '' && aById.get(String(e.id))) || aByName.get(lc(name)) || null;
           const key = target ? 'u:' + target.id : 'n:' + lc(name);

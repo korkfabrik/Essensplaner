@@ -125,6 +125,14 @@ Aufbau wie in der Merker-App: oben eine Statuskarte (Verbindung, Home-Assistant-
 
 Neueste Version oben. Bei jeder Änderung einen neuen Abschnitt "### Version x.y.z" direkt unter dieser Zeile einfügen.
 
+### Version 1.12.1
+
+- Gericht auswählen: Passt beim Tippen genau ein Rezept, nimmt Enter dieses Rezept statt eines freien Eintrags.
+- Rückfragen beim Speichern eines Rezepts erscheinen im Stil der App statt als Browser-Fenster.
+- Einheiten werden groß geschrieben: Dose, Bund, EL, TL, Stk. Gramm, Kilo und Liter bleiben klein.
+- Häkchen-Kästchen sind im hellen und im dunklen Modus gut zu sehen, angehakt in der Akzentfarbe.
+- Beim Import von Plan und Ablage gelten ohne Angabe die Standard-Portionen, wie beim Planen.
+
 ### Version 1.12.0
 
 - Einstellungen sichern, wie in Merker: unter Einstellungen > Sichern und Export. Gesichert werden die Einstellungen dieses Geräts (Listen und Kalender, Darstellung) und eine Kopie der gemeinsamen Einstellungen (Mahlzeiten, Kategorien, Küchen, Einheiten, Grundvorrat).

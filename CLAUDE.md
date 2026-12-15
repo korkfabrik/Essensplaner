@@ -89,5 +89,5 @@ Was die Tests nicht abdecken: echtes HA (Kalender-UIDs, REST), Tastatur auf dem 
 
 Assist-Sprachabfrage ("Was gibt's heute?"), Erinnerung am Vortag, Dashboard-Kachel, Offline weiterarbeiten.
 Erledigt in 1.9.6: Bewertung nach dem Kochen und Reste einplanen (Popup `#rate` nach dem Abhaken, 8 Sekunden).
-Kippbare Entscheidungen: Standard-Portionen beim Planen statt Rezept-Portionen, Ansicht startet immer mit "5 Tage".
+Entschieden: Beim Planen und beim Import gelten immer die Standard-Portionen (nicht die des Rezepts). Die Ansicht startet immer mit "5 Tage" (wird nicht gespeichert).
 Auf echtem HA noch ungeprüft: "Woche füllen" (1.8.x), freie Einträge (1.9.x).

@@ -88,7 +88,7 @@ with start(state=STATE, patch=patch) as T:
     ok('Grundvorrat "nie" fehlt (Salz, Olivenöl)', 'Salz' not in rows and 'Olivenöl' not in rows, list(rows))
     ok('Spaghetti nach Portionen umgerechnet', rows.get('Spaghetti', {}).get('q') == '500 g', rows.get('Spaghetti'))
     ok('Abgehakter Eintrag zählt nicht als drauf', rows.get('Spaghetti', {}).get('checked') and not rows['Spaghetti']['drauf'])
-    ok('Tomaten verdoppelt', rows.get('Tomaten', {}).get('q') == '2 dose', rows.get('Tomaten'))
+    ok('Tomaten verdoppelt', rows.get('Tomaten', {}).get('q') == '2 Dose', rows.get('Tomaten'))
     ok('Tomaten stehen schon drauf (Tomate = Tomaten)', rows.get('Tomaten', {}).get('drauf') and not rows['Tomaten']['checked'])
     ok('Zwiebeln aus zwei Gerichten zusammengefasst', rows.get('Zwiebel', {}).get('q') == '3', rows.get('Zwiebel'))
     ok('Zwiebel als Vorrat nicht vorausgewählt', rows.get('Zwiebel', {}).get('hint') == 'Vorrat prüfen' and not rows['Zwiebel']['checked'])

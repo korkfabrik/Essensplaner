@@ -46,11 +46,13 @@ with start() as T:
     J("document.querySelector('#fllist [data-a=freelink]').click()"); pg.wait_for_timeout(1500)
     ok('Mit vorhandenem verknüpft',cnt()==c0-1,cnt())
     # 2) Doppelter Name im Formular -> confirm -> verknüpfen
-    pg.on('dialog', lambda d: d.accept())
+    dialogs=[]; pg.on('dialog', lambda d: (dialogs.append(d.message), d.dismiss()))
     J("document.querySelector('[data-a=freeopen]').click()"); pg.wait_for_timeout(300)
     J("[...document.querySelectorAll('[data-a=freepick]')].find(b=>b.innerText.includes('Pizza Lieferung')).click()"); pg.wait_for_timeout(300)
     J("document.querySelector('[data-a=freenew]').click()"); pg.wait_for_timeout(300)
-    pg.fill('#f_name','Brotzeit'); J("document.querySelector('[data-a=saverecipe]').click()"); pg.wait_for_timeout(1500)
+    pg.fill('#f_name','Brotzeit'); J("document.querySelector('[data-a=saverecipe]').click()"); pg.wait_for_timeout(500)
+    ok('Rückfrage im App-Stil', 'gibt es schon' in J("(document.querySelector('.sheet h2')||{}).textContent||''") and J("!!document.querySelector('[data-a=confirmyes]')"))
+    J("document.querySelector('[data-a=confirmyes]').click()"); pg.wait_for_timeout(1500)
     ok('Doppelt -> verknüpft',cnt()==c0-2,cnt())
     # 3) Einzelner Eintrag verknüpft alle gleichnamigen
     J("document.querySelector('[data-a=nav][data-v=woche]').click()"); pg.wait_for_timeout(400)
@@ -69,4 +71,5 @@ with start() as T:
     J("document.querySelector('[data-a=freeopen]').click()"); pg.wait_for_timeout(300)
     ok('Gelöschtes Gericht wieder frei',c2==c1+1 and J("document.querySelector('.sheet').innerText.includes('Gericht gelöscht')"),(c1,c2))
     pg.screenshot(path=os.path.join(OUT,'orph192.png'))
+    ok('Keine Browser-Rückfrage mehr',not dialogs,dialogs)
     ok('Keine JS-Fehler',not errs,errs[:5])

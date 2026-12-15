@@ -426,7 +426,14 @@
     return 'chip';
   }
   const chip = (k) => (k ? '<span class="' + chipClass(k) + '">' + esc(catLabel(k)) + '</span>' : '');
-  const unitLabel = (u) => (u === 'stk' ? 'Stk' : (u || ''));
+  // Einheiten zur Anzeige: Stk, EL, TL, Dose, Bund … (g, kg, ml, l bleiben klein)
+  const UNIT_LABEL = { stk: 'Stk', el: 'EL', tl: 'TL', pck: 'Pck' };
+  const unitLabel = (u) => {
+    const x = String(u || '');
+    if (UNIT_LABEL[x]) return UNIT_LABEL[x];
+    if (['g', 'kg', 'ml', 'l', 'mg', 'cl', 'dl'].indexOf(x) >= 0 || x.length < 3) return x;
+    return x.charAt(0).toUpperCase() + x.slice(1);
+  };
 
   /* ---------- Termine ---------- */
   const slotIdx = (k) => { const i = S.config.slots.findIndex((s) => s.key === k); return i < 0 ? 99 : i; };
@@ -1823,7 +1830,8 @@
     const dup = S.recipes.find((r) => lc(r.name) === lc(name) && r.uid !== sh.uid);
     if (dup && !sh.uid && sh.linkKey) {
       // Gibt es das Gericht schon (z. B. nach einem Abbruch), wird stattdessen damit verknüpft
-      if (!confirm('„' + dup.name + '“ gibt es schon. Die freien Einträge damit verknüpfen?')) return;
+      const yes = await confirmSheet({ title: '„' + dup.name + '“ gibt es schon', hint: 'Die freien Einträge mit diesem Gericht verknüpfen, statt ein neues anzulegen?', label: 'Verknüpfen' });
+      if (!yes) return;
       const n = await linkGroup(sh.linkKey, dup);
       closeSheet(); render();
       toast(n + (n === 1 ? ' Eintrag' : ' Einträge') + ' mit „' + dup.name + '“ verknüpft');
@@ -1832,10 +1840,6 @@
     if (dup) { toast('Ein Rezept mit diesem Namen gibt es schon', true); return; }
     const url = $('#f_url').value.trim();
     if (url && !safeUrl(url)) { toast('Der Link muss mit http:// oder https:// beginnen', true); return; }
-    if (sh.uid) {
-      const cur = recipeById(sh.uid);
-      if (cur && cur.desc !== sh.baseDesc && !confirm('Dieses Rezept wurde inzwischen geändert. Trotzdem überschreiben?')) return;
-    }
     const raw = Object.assign({}, sh.baseRaw, {
       v: 1,
       kategorie: $('#f_kat').value,
@@ -1852,6 +1856,14 @@
       erstellt: sh.baseRaw.erstellt || ymd(new Date())
     });
     const desc = JSON.stringify(raw);
+    // Erst alles aus dem Formular lesen, dann fragen: die Rückfrage ersetzt das Formular
+    if (sh.uid) {
+      const cur = recipeById(sh.uid);
+      if (cur && cur.desc !== sh.baseDesc) {
+        const yes = await confirmSheet({ title: 'Rezept wurde inzwischen geändert', hint: 'Jemand hat dieses Rezept in der Zwischenzeit geändert. Mit deinem Stand überschreiben?', label: 'Überschreiben' });
+        if (!yes) return;
+      }
+    }
     if (sh.uid) {
       const old = recipeById(sh.uid);
       const data = { item: sh.uid, description: desc };
@@ -2383,7 +2395,13 @@
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && S.sheet) { closeSheet(); return; }
     if (e.key === 'Enter' && e.target && e.target.dataset && e.target.dataset.enter) { e.preventDefault(); const b = $(e.target.dataset.enter); if (b) b.click(); return; }
-    if (e.key === 'Enter' && e.target && e.target.id === 'pq') { const b = $('#plist [data-a="pickfree"]') || $('#plist [data-a="pickrecipe"]'); if (b) { e.preventDefault(); b.click(); } return; }
+    if (e.key === 'Enter' && e.target && e.target.id === 'pq') {
+      // Passt genau ein Rezept, wird es genommen. Sonst freier Eintrag mit dem Text (oder das erste Rezept).
+      const recs = document.querySelectorAll('#plist [data-a="pickrecipe"]');
+      const b = recs.length === 1 ? recs[0] : ($('#plist [data-a="pickfree"]') || recs[0]);
+      if (b) { e.preventDefault(); b.click(); }
+      return;
+    }
   });
   const markDirty = (t) => { if (S.view === 'settings' && t.closest && t.closest('#main')) S.settingsDirty = true; };
   document.addEventListener('input', (e) => {
