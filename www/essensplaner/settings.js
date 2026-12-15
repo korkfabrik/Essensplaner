@@ -45,7 +45,8 @@
     if (!d || d.app !== 'essensplaner' || !d.settings || typeof d.settings !== 'object') return null;
     const entries = Object.keys(d.settings).filter((k) => BACKUP_KEYS.indexOf(k) >= 0 && typeof d.settings[k] === 'string').map((k) => [k, d.settings[k]]);
     const g = d.gemeinsam && typeof d.gemeinsam === 'object' && !Array.isArray(d.gemeinsam) ? d.gemeinsam : null;
-    return { exported: typeof d.exported === 'string' ? d.exported : '', version: typeof d.version === 'string' ? d.version : '', entries: entries, gemeinsam: g };
+    const u = d.user && typeof d.user === 'object' && typeof d.user.id === 'string' ? { id: d.user.id, name: String(d.user.name || '') } : null;
+    return { exported: typeof d.exported === 'string' ? d.exported : '', version: typeof d.version === 'string' ? d.version : '', entries: entries, gemeinsam: g, user: u };
   }
   function backupDate(iso) {
     const w = new Date(iso);
@@ -218,7 +219,7 @@
             menuRow({ a: 'bkfile', icon: 'download', title: 'Als Datei speichern', summary: 'Für später oder ein anderes Gerät' }) +
             '<label class="menu-row press" for="bk_file"><span class="menu-icon" aria-hidden="true">' + mi('upload', 22) + '</span><span class="menu-text"><span class="menu-title">Datei laden</span><span class="menu-summary">Aus einer gesicherten Datei</span></span>' +
             '<input type="file" id="bk_file" accept=".json,application/json" hidden></label>' +
-          note('Gesichert werden die Einstellungen dieses Geräts (Listen und Kalender, Darstellung) und eine Kopie der gemeinsamen Einstellungen (Mahlzeiten, Kategorien, Küchen, Einheiten, Grundvorrat). Die Sicherungen liegen in der Liste „' + X.S.settings.config + '“. Findet die App beim Start eine neuere Sicherung, fragt sie, ob sie die Einstellungen dieses Geräts übernehmen soll.')) +
+          note('Gesichert werden die Einstellungen dieses Geräts (Listen und Kalender, Darstellung) und eine Kopie der gemeinsamen Einstellungen (Mahlzeiten, Kategorien, Küchen, Einheiten, Grundvorrat). Die Sicherungen liegen in der Liste „' + X.S.settings.config + '“. Jede Sicherung gehört zum angemeldeten Home-Assistant-Benutzer. Findet die App beim Start eine neuere eigene Sicherung, fragt sie, ob sie die Einstellungen dieses Geräts übernehmen soll. Je Benutzer bleiben die letzten ' + KEEP_BACKUPS + '.')) +
           section('Gerichte',
             '<div class="actions"><button class="btn press" type="button" data-a="expgerichte">Exportieren</button><button class="btn press" type="button" data-a="impgerichte">Importieren</button></div>' +
             note('Der Export enthält alle Gerichte als Text im JSON-Format, auch zum Weitergeben an eine KI. Importieren ergänzt und aktualisiert Gerichte, es löscht nichts.')) +
@@ -229,12 +230,26 @@
       }
 
       /* ----- Einstellungen sichern: Ablauf ----- */
+      /* Angemeldeter HA-Benutzer (id, name). Sicherungen gehören zu ihm. */
+      let me = null;
+      async function currentUser() {
+        if (me) return me;
+        try {
+          const u = await X.ha.request({ type: 'auth/current_user' });
+          if (u && u.id) me = { id: String(u.id), name: String(u.name || '') };
+        } catch (e) { /* ohne Benutzer: Sicherung gilt für alle */ }
+        return me;
+      }
+      // Eigene Sicherung: gleiche Benutzer-ID. Ältere Sicherungen ohne Benutzer zählen für jeden.
+      const isMine = (b, u) => !b.user || !u || b.user.id === u.id;
       function exportData() {
         const settings = {};
         BACKUP_KEYS.forEach((k) => { const v = lsGet(k); if (v !== null) settings[k] = v; });
         const g = {};
         SHARED_KEYS.forEach((k) => { if (X.S.config[k] !== undefined) g[k] = X.clone(X.S.config[k]); });
-        return { app: 'essensplaner', version: X.VERSION, exported: new Date().toISOString(), settings: settings, gemeinsam: g };
+        const d = { app: 'essensplaner', version: X.VERSION, exported: new Date().toISOString(), settings: settings, gemeinsam: g };
+        if (me) d.user = { id: me.id, name: me.name };
+        return d;
       }
       async function haBackups() {
         const r = await X.ha.request({ type: 'todo/item/list', entity_id: X.S.settings.config });
@@ -244,11 +259,13 @@
       }
       async function saveToHa() {
         if (!X.needOnline()) return;
+        const u = await currentUser();
         const d = exportData();
-        await X.ha.callService('todo', 'add_item', { item: 'Einstellungen vom ' + backupDate(d.exported), description: JSON.stringify(d) }, X.S.settings.config);
+        await X.ha.callService('todo', 'add_item', { item: 'Einstellungen ' + (u && u.name ? 'von ' + u.name + ' ' : '') + 'vom ' + backupDate(d.exported), description: JSON.stringify(d) }, X.S.settings.config);
         setSeen(d.exported);
         try {
-          const old = (await haBackups()).slice(KEEP_BACKUPS).map((x) => x.uid);
+          // Nur die eigenen aufräumen: die letzten 5 je Benutzer bleiben
+          const old = (await haBackups()).filter((x) => x.b.user && u ? x.b.user.id === u.id : isMine(x.b, u)).slice(KEEP_BACKUPS).map((x) => x.uid);
           if (old.length) await X.ha.callService('todo', 'remove_item', { item: old }, X.S.settings.config);
         } catch (e) { /* Aufräumen ist nicht wichtig */ }
         X.toast('Einstellungen gesichert');
@@ -258,22 +275,32 @@
         const el = document.getElementById('bk_last');
         if (!el) return;
         if (X.S.conn !== 'online') { el.textContent = 'Nur mit Verbindung'; return; }
-        haBackups().then((l) => { const e2 = document.getElementById('bk_last'); if (e2) e2.textContent = l.length ? 'Letzte Sicherung: ' + backupDate(l[0].b.exported) : 'Noch keine Sicherung'; })
+        Promise.all([haBackups(), currentUser()]).then((r) => {
+          const own = r[0].filter((x) => isMine(x.b, r[1]));
+          const e2 = document.getElementById('bk_last');
+          if (e2) e2.textContent = own.length ? 'Letzte Sicherung' + (r[1] && r[1].name ? ' von ' + r[1].name : '') + ': ' + backupDate(own[0].b.exported) : 'Noch keine eigene Sicherung';
+        })
           .catch(() => { const e2 = document.getElementById('bk_last'); if (e2) e2.textContent = ''; });
       }
       async function chooseHaBackup() {
         if (!X.needOnline()) return;
-        const list = await haBackups();
-        if (!list.length) { X.toast('Noch keine Sicherung in Home Assistant'); return; }
+        const u = await currentUser();
+        const all = await haBackups();
+        if (!all.length) { X.toast('Noch keine Sicherung in Home Assistant'); return; }
+        // Eigene zuerst, dann die anderer Benutzer
+        const list = all.filter((x) => isMine(x.b, u)).concat(all.filter((x) => !isMine(x.b, u)));
         X.S.sheet = { type: 'bklist', list: list.map((x) => x.b) };
-        X.showSheet('Sicherung laden', '<div class="menu-group" style="margin:0">' + list.map((x, i) =>
-          '<button class="menu-row press" type="button" data-a="bkpick" data-i="' + i + '"><span class="menu-text"><span class="menu-title">' + esc(backupDate(x.b.exported)) + '</span>' +
-          '<span class="menu-summary">' + esc(x.b.version ? 'Essensplaner ' + x.b.version : '') + '</span></span></button>').join('') + '</div>');
+        X.showSheet('Sicherung laden', '<div class="menu-group" style="margin:0">' + list.map((x, i) => {
+          const who = x.b.user && x.b.user.name ? x.b.user.name : '';
+          const mine = isMine(x.b, u);
+          return '<button class="menu-row press" type="button" data-a="bkpick" data-i="' + i + '"><span class="menu-text"><span class="menu-title">' + esc(backupDate(x.b.exported)) + (who && !mine ? ' · ' + esc(who) : '') + '</span>' +
+            '<span class="menu-summary">' + esc((mine ? (who ? 'Deine Sicherung' : 'Sicherung') : 'Sicherung von ' + (who || 'jemand anderem')) + (x.b.version ? ' · Essensplaner ' + x.b.version : '')) + '</span></span></button>';
+        }).join('') + '</div>');
       }
       function askApply(b) {
         X.S.sheet = { type: 'bkapply', b: b };
         const hasShared = b.gemeinsam && Object.keys(b.gemeinsam).length;
-        X.showSheet('Sicherung vom ' + backupDate(b.exported),
+        X.showSheet('Sicherung ' + (b.user && b.user.name ? 'von ' + b.user.name + ' ' : '') + 'vom ' + backupDate(b.exported),
           '<div class="menu-group" style="margin:0">' +
           '<button class="menu-row press" type="button" data-a="bkapply" data-m="dev"><span class="menu-text"><span class="menu-title">Nur dieses Gerät</span><span class="menu-summary">Listen und Kalender, Darstellung. Danach startet die App neu.</span></span></button>' +
           (hasShared ? '<button class="menu-row press" type="button" data-a="bkapply" data-m="all"><span class="menu-text"><span class="menu-title">Auch gemeinsame Einstellungen</span><span class="menu-summary">Zusätzlich Mahlzeiten, Kategorien, Küchen, Einheiten, Grundvorrat. Gilt für alle Geräte. Die Ablage bleibt.</span></span></button>' : '') +
@@ -300,7 +327,8 @@
         X.toast('Einstellungen übernommen, starte neu …');
         setTimeout(() => location.reload(), 600);
       }
-      function saveFile() {
+      async function saveFile() {
+        await currentUser();
         const d = exportData();
         const blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -316,7 +344,8 @@
         if (startChecked || X.S.conn !== 'online') return;
         startChecked = true;
         let list;
-        try { list = await haBackups(); } catch (e) { return; }
+        let u;
+        try { u = await currentUser(); list = (await haBackups()).filter((x) => isMine(x.b, u)); } catch (e) { return; }
         const b = list[0] && list[0].b;
         if (!b || b.exported <= getSeen() || X.S.sheet) return;
         const yes = await X.confirmSheet({ title: 'Gesicherte Einstellungen gefunden',
@@ -548,7 +577,7 @@
         bkload: () => chooseHaBackup().catch((e) => X.toast(e.message, true)),
         bkpick: (el) => { const sh = X.S.sheet; const b = sh && sh.list && sh.list[+el.dataset.i]; if (b) askApply(b); },
         bkapply: (el) => { const sh = X.S.sheet; if (sh && sh.b) return applyBackup(sh.b, el.dataset.m === 'all'); },
-        bkfile: () => saveFile(),
+        bkfile: () => saveFile().catch((e) => X.toast(e.message, true)),
         expgerichte: () => exportSheet('gerichte'),
         expplan: () => exportSheet('plan'),
         impgerichte: () => importSheet('gerichte'),

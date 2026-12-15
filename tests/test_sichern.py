@@ -11,27 +11,32 @@ with start(patch=patch) as T:
     pg, J, ok, errs, U = T.pg, T.J, T.ok, T.errs, T.U
     pg.goto(U + DATEN); pg.wait_for_timeout(1200)
     ok('Abschnitt Einstellungen sichern', 'Einstellungen sichern' in J("document.querySelector('#main').textContent"))
-    ok('Noch keine Sicherung', J("document.getElementById('bk_last').textContent") == 'Noch keine Sicherung')
+    ok('Noch keine Sicherung', J("document.getElementById('bk_last').textContent") == 'Noch keine eigene Sicherung')
+    # Zwei fremde Sicherungen eines anderen Benutzers, die beim Aufräumen bleiben müssen
+    J("(()=>{const mk=(i)=>({uid:'f'+i,summary:'Einstellungen von Anna',status:'needs_action',description:JSON.stringify({app:'essensplaner',version:'1.12.1',exported:'2026-11-0'+i+'T10:00:00.000Z',settings:{essensplaner_theme:'light'},gemeinsam:{},user:{id:'u2',name:'Anna'}})}); window.__R.cfgItems=[mk(1),mk(2)];})()")
 
     J("localStorage.setItem('essensplaner_theme','dark'); localStorage.setItem('essensplaner_font','inter')")
     J("document.querySelector('[data-a=bksave]').click()"); pg.wait_for_timeout(900)
     adds = J("(window.__sent||[]).filter(m=>m.service==='add_item'&&m.target.entity_id==='todo.essensplaner_config')")
     d = json.loads(adds[0]['service_data']['description']) if adds else {}
-    ok('In die Config-Liste gesichert', len(adds) == 1 and adds[0]['service_data']['item'].startswith('Einstellungen vom'), adds[:1])
+    ok('In die Config-Liste gesichert, mit Benutzername', len(adds) == 1 and adds[0]['service_data']['item'].startswith('Einstellungen von Testnutzer vom'), adds[:1])
+    ok('Sicherung gehört zum Benutzer', d.get('user') == {'id': 'u1', 'name': 'Testnutzer'}, d.get('user'))
     ok('Geräte-Einstellungen drin', d.get('settings', {}).get('essensplaner_theme') == 'dark' and d['settings'].get('essensplaner_font') == 'inter' and 'essensplaner_auth' not in d['settings'], d.get('settings'))
     ok('Gemeinsame Einstellungen ohne Ablage', 'kategorien' in d.get('gemeinsam', {}) and 'slots' in d['gemeinsam'] and 'ablage' not in d['gemeinsam'], list(d.get('gemeinsam', {})))
-    ok('Anzeige letzte Sicherung', J("document.getElementById('bk_last').textContent").startswith('Letzte Sicherung:'))
-    ok('Config-Eintrag unberührt', J("window.__R.cfgItems.length") == 1 and J("!!window.__R.config.kategorien"))
+    ok('Anzeige letzte eigene Sicherung', J("document.getElementById('bk_last').textContent").startswith('Letzte Sicherung von Testnutzer:'))
+    ok('Config-Eintrag unberührt', J("window.__R.cfgItems.length") == 3 and J("!!window.__R.config.kategorien"))
 
     for _ in range(6):
         J("document.querySelector('[data-a=bksave]').click()"); pg.wait_for_timeout(500)
-    ok('Höchstens 5 Sicherungen', J("window.__R.cfgItems.length") == 5, J("window.__R.cfgItems.length"))
+    own = J("window.__R.cfgItems.filter(i=>JSON.parse(i.description).user.id==='u1').length")
+    ok('Höchstens 5 eigene Sicherungen, fremde bleiben', own == 5 and J("window.__R.cfgItems.length") == 7, (own, J("window.__R.cfgItems.length")))
 
     # Gemeinsame Einstellungen ändern, Ablage füllen, dann mit gemeinsamen laden
     J("(()=>{const c=window.__R.config; c.kategorien=[{key:'neu',label:'Neu'}]; c.ablage=[{id:'a1',name:'Bleibt',gericht_uid:null,portionen:2,eingekauft:true}];})()")
     J("localStorage.setItem('essensplaner_theme','light')")
     J("document.querySelector('[data-a=bkload]').click()"); pg.wait_for_timeout(500)
-    ok('Liste mit 5 Sicherungen', J("document.querySelectorAll('.sheet [data-a=bkpick]').length") == 5)
+    rows = J("[...document.querySelectorAll('.sheet [data-a=bkpick]')].map(b=>b.innerText)")
+    ok('Liste: 5 eigene oben, dann 2 fremde mit Namen', len(rows) == 7 and all('Deine Sicherung' in r for r in rows[:5]) and all('Anna' in r for r in rows[5:]), rows)
     J("document.querySelector('.sheet [data-a=bkpick]').click()"); pg.wait_for_timeout(300)
     ok('Auswahl: nur Gerät oder mit gemeinsamen', J("document.querySelectorAll('.sheet [data-a=bkapply]').length") == 2)
     T.shot('sichern-auswahl.png')
@@ -58,9 +63,18 @@ with start(patch=patch) as T:
     ok('Aus Datei übernommen', J("localStorage.getItem('essensplaner_theme')") == 'light')
     ok('Keine JS-Fehler', not errs, errs[:5])
 
-# Abfrage beim Start: neuere Sicherung in HA
+# Fremde neuere Sicherung: beim Start keine Frage
+st0 = load_state()
+bk0 = {'app': 'essensplaner', 'version': '1.0', 'exported': '2026-11-13T10:00:00.000Z', 'settings': {'essensplaner_theme': 'dark'}, 'gemeinsam': {}, 'user': {'id': 'u2', 'name': 'Anna'}}
+st0['cfgItems'] = [{'uid': 'k1', 'summary': 'Einstellungen von Anna', 'description': json.dumps(bk0), 'status': 'needs_action'}]
+with start(state=st0) as T:
+    pg, J, ok, errs, U = T.pg, T.J, T.ok, T.errs, T.U
+    pg.goto(U + '#woche'); pg.wait_for_timeout(1500)
+    ok('Fremde Sicherung: keine Startfrage', J("document.getElementById('sheet').hidden"))
+
+# Abfrage beim Start: neuere eigene Sicherung in HA
 st = load_state()
-bk = {'app': 'essensplaner', 'version': '1.0', 'exported': '2026-11-13T10:00:00.000Z', 'settings': {'essensplaner_theme': 'dark'}, 'gemeinsam': {}}
+bk = {'app': 'essensplaner', 'version': '1.0', 'exported': '2026-11-13T10:00:00.000Z', 'settings': {'essensplaner_theme': 'dark'}, 'gemeinsam': {}, 'user': {'id': 'u1', 'name': 'Testnutzer'}}
 st['cfgItems'] = [{'uid': 'k1', 'summary': 'Einstellungen vom 13.11.2026', 'description': json.dumps(bk), 'status': 'needs_action'}]
 with start(state=st) as T:
     pg, J, ok, errs, U = T.pg, T.J, T.ok, T.errs, T.U
