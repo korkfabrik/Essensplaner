@@ -62,7 +62,7 @@ Anmeldung per OAuth2 über die HA-Login-Seite (wie das HA-Frontend), kein Long-L
 - Akzentfarbe aus `theme.js` (`--accent`, `--accent-text`, `--accent-soft`, `--accent-border`, `--on-accent`). "Heute" in Akzentfarbe.
 - Gekochte Gerichte: durchgestrichen, nur Titel. Kochmütze = gekocht, Tasche = eingekauft.
 - Wochenplan (seit 1.10): links je Tag ein Kalenderblatt (Wochentag groß, Datum klein, heute in Akzentfarbe, Wochenende getönt). Karte einzeilig: Tasche links, Name (einzeilig mit …), Kochmütze rechts, Tipp auf die Karte öffnet das Menü. Leere Tage zeigen große Mittag/Abend-Knöpfe, belegte Tage ein + unter dem Datum (auch für ein zweites Gericht).
-- Ablage (Gerichte ohne Tag) immer sichtbar, in Akzentfarbe.
+- Ablage (seit 1.14): Knopf „+ Ablage“ in der Zeile mit Füllen und 5 Tage (gestrichelt, Akzentfarbe). Gerichte ohne Tag darunter als kleine Chips ohne Kasten, nur wenn welche da sind.
 
 ## Tests
 

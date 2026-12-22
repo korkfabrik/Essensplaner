@@ -124,7 +124,7 @@
       .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   }
   function rangeText(a, b) {
-    if (a.getMonth() === b.getMonth()) return a.getDate() + '.–' + b.getDate() + '. ' + MON[a.getMonth()];
+    if (a.getMonth() === b.getMonth()) return a.getDate() + '.–' + b.getDate() + '. ' + MON_S[a.getMonth()];
     return a.getDate() + '. ' + MON_S[a.getMonth()] + ' – ' + b.getDate() + '. ' + MON_S[b.getMonth()];
   }
   const dayLabel = (d) => {
@@ -856,6 +856,7 @@
       (S.settings.bring ? '<button class="iconbtn shopbtn" data-a="shop" aria-label="Zutaten auf die Einkaufsliste">' + ic('cart') + '</button>' : '') +
       '<button class="iconbtn" data-a="weekprev" aria-label="Zurück">' + ic('left') + '</button><button class="iconbtn" data-a="weeknext" aria-label="Weiter">' + ic('right') + '</button></div></div>' +
       '<div class="subrow"><span class="sub">' + esc(sub) + '</span><div class="hbtns">' +
+      '<button class="modebtn press abl-add" type="button" data-a="abadd" aria-label="Gericht ohne Tag in die Ablage legen">' + ic('plus', 15) + 'Ablage</button>' +
       '<button class="modebtn press" type="button" data-a="fillopen">' + ic('spark', 15) + 'Füllen</button>' + (S.anchor ? '<button class="modebtn press" type="button" data-a="wtoday">Heute</button>' : '') +
       '<button class="modebtn press" type="button" data-a="wmodetoggle" aria-label="Ansicht wechseln, jetzt ' + (S.wmode === 'woche' ? 'Woche' : 'heute plus 4 Tage') + '">' + ic('swap', 15) + (S.wmode === 'woche' ? 'Woche' : '5 Tage') + '</button></div></div>' +
       ablageStrip() +
@@ -1507,13 +1508,12 @@
       '<button class="btn press" type="button" data-a="abother" data-id="' + esc(id) + '">Auf dieses Datum</button></div>');
   }
   /* Leiste im Wochenplan: Gerichte ohne Tag als Chips */
+  /* Ablage im Wochenplan: Knopf „+ Ablage“ oben in der Zeile, darunter nur bei Inhalt die Gerichte als kleine Chips */
   function ablageStrip() {
     const list = ablage();
-    if (!list.length) return '<div class="abl empty"><span class="abl-lbl">Ablage ohne Tag</span><button type="button" class="abl-chip add press" data-a="abadd" aria-label="Gericht ohne Tag hinzufügen">' + ic('plus', 16) + 'Hinzufügen</button></div>';
-    const allBought = list.every((a) => a.eingekauft);
-    return '<div class="abl"><div class="abl-lbl"><span>' + (allBought ? 'Eingekauft, noch ohne Tag' : 'Noch ohne Tag') + '</span><b>' + list.length + '</b></div>' +
-      '<div class="abl-strip">' + list.map((a) => '<button type="button" class="abl-chip press" data-a="abopen" data-id="' + esc(a.id) + '" aria-label="' + esc(ablageName(a)) + ' einem Tag zuordnen"><i class="' + (a.eingekauft ? 'on' : '') + '">' + ic('bag', 16) + '</i>' + esc(ablageName(a)) + '</button>').join('') +
-      '<button type="button" class="abl-chip add press" data-a="abadd" aria-label="Gericht ohne Tag hinzufügen">' + ic('plus', 16) + '</button></div></div>';
+    if (!list.length) return '';
+    return '<div class="abl" role="group" aria-label="Gerichte ohne Tag">' + list.map((a) => '<button type="button" class="abl-chip press" data-a="abopen" data-id="' + esc(a.id) + '" aria-label="' + esc(ablageName(a)) + ' einem Tag zuordnen' + (a.eingekauft ? ', eingekauft' : '') + '">' +
+      '<i class="' + (a.eingekauft ? 'on' : '') + '">' + ic('bag', 15) + '</i><span>' + esc(ablageName(a)) + '</span></button>').join('') + '</div>';
   }
 
   function openPicker(date, slot, toAblage) {

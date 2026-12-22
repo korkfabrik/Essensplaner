@@ -891,3 +891,15 @@ input[type="checkbox"]:not(.switch):checked {
 }
 input[type="checkbox"]:not(.switch):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* 1.14.0 Ablage schlank: Knopf „+ Ablage“ in der Zeile oben, Chips ohne Kasten nur bei Inhalt */
+.subrow .hbtns { flex-wrap: nowrap; gap: 6px; }
+.subrow .modebtn { padding: 0 10px; white-space: nowrap; }
+.subrow .sub { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.modebtn.abl-add { border: 1.5px dashed var(--accent); background: var(--accent-soft); color: var(--accent-text); font-weight: 700; }
+.abl, .abl.empty { display: flex; gap: 8px; overflow-x: auto; background: none; border: 0; border-radius: 0; padding: 2px 16px 2px; margin: 0 -16px 10px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.abl::-webkit-scrollbar { display: none; }
+.abl .abl-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px 0 8px; border-radius: 12px;
+  border: 1.5px dashed var(--accent-border); background: var(--accent-soft); color: var(--text); box-shadow: none; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.abl .abl-chip i, .abl .abl-chip i.on { width: 22px; height: 22px; border-radius: 7px; border: 0; display: grid; place-items: center; background: transparent; color: var(--accent-text); }
+.abl .abl-chip i.on { background: var(--m-vegi); color: var(--m-fg); }
+
