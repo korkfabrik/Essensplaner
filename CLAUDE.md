@@ -52,6 +52,7 @@ Der Nutzer liest Code gut, programmiert aber selbst wenig. Er testet auf einem P
 - **Gemeinsame Config:** Eintrag `config` in `todo.essensplaner_config`, JSON. Wichtige Schlüssel: `kategorien`, `kuechen`, `einheiten`, `slots` (Mahlzeiten mit Zeiten und `aktiv`), `standard_portionen`, `vorrat_nie`, `vorrat_opt` (Grundvorrat), `ablage` (`[{id, name, gericht_uid, portionen, eingekauft, notiz}]`), `frei_ignoriert` (kleingeschriebene Namen). Schreiben nur über `patchConfig(fn, quiet)`, das serialisiert.
 - **Einkaufsliste:** beliebige HA-To-do-Liste (z. B. eine Bring-Liste), Einträge per `todo.add_item`.
 - **Pro Gerät (localStorage):** `essensplaner_settings` (Entitäten), `essensplaner_auth` (OAuth-Token), `essensplaner_theme`, `essensplaner_accent`, `essensplaner_font`.
+- **Offline (seit 1.15):** Warteschlange `essensplaner_queue` in `app.js` (Abschnitt Offline-Warteschlange), nur für den Kalender. Alle Plan-Schreibzugriffe laufen über `calWrite` (create/update/delete). Ohne Verbindung oder bei wartenden Aufträgen wird eingereiht und per `overlayEvents` über `S.rawEvents` gelegt (`rebuildEvents`). Neue Einträge ohne Netz haben `local-…`-IDs, Ändern/Löschen davon wird ins Anlegen eingerechnet. `flushQueue` sendet in `bootData` vor `loadEvents`. Plan-Aktionen prüfen `needPlan()`, alles andere `needOnline()`. Abmelden leert die Warteschlange.
 - **Sicherungen (seit 1.12):** Einträge "Einstellungen vom …" in derselben Config-Liste wie `config`, JSON `{app:'essensplaner', version, exported, settings:{…}, gemeinsam:{…}}`. Logik in `settings.js` (`BACKUP_KEYS`, `SHARED_KEYS`). Neue Geräte-Einstellung = in `BACKUP_KEYS` eintragen. Die Ablage wird nie zurückgeschrieben. Seit 1.13 mit `user:{id,name}` aus `auth/current_user`: die letzten 5 je Benutzer bleiben, beim Start fragt die App einmal je neuerer eigener Sicherung (`essensplaner_config_seen`). Sicherungen ohne `user` (1.12) gelten für jeden.
 
 Anmeldung per OAuth2 über die HA-Login-Seite (wie das HA-Frontend), kein Long-Lived-Token. Plan wird von heute minus 365 bis plus 60 Tage geladen.
@@ -77,7 +78,7 @@ python3 tests/run_all.py
 - `test_csp_echt.py` braucht aiohttp und Port 8765.
 - Neue Funktion = neuer Test nach dem Muster der vorhandenen.
 
-Was die Tests nicht abdecken: echtes HA (Kalender-UIDs, REST), Tastatur auf dem Handy, echtes Wischen, Bring, Offline-Stand.
+Was die Tests nicht abdecken: echtes HA (Kalender-UIDs, REST), Tastatur auf dem Handy, echtes Wischen, Bring. Offline simuliert das Fake mit `localStorage.__fake_offline = '1'`.
 
 ## Ausrollen
 
@@ -87,7 +88,7 @@ Was die Tests nicht abdecken: echtes HA (Kalender-UIDs, REST), Tastatur auf dem 
 
 ## Offene Ideen
 
-Assist-Sprachabfrage ("Was gibt's heute?"), Erinnerung am Vortag, Dashboard-Kachel, Offline weiterarbeiten.
+Assist-Sprachabfrage ("Was gibt's heute?"), Erinnerung am Vortag, Dashboard-Kachel, offline auch für Rezepte und Ablage (Plan geht seit 1.15).
 Erledigt in 1.9.6: Bewertung nach dem Kochen und Reste einplanen (Popup `#rate` nach dem Abhaken, 8 Sekunden).
 Entschieden: Beim Planen und beim Import gelten immer die Standard-Portionen (nicht die des Rezepts). Die Ansicht startet immer mit "5 Tage" (wird nicht gespeichert).
 Auf echtem HA noch ungeprüft: "Woche füllen" (1.8.x), freie Einträge (1.9.x).

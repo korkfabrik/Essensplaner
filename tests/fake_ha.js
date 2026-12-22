@@ -1,5 +1,6 @@
 (()=>{const R=__DATA__;
-class FW{constructor(u){this.readyState=0;setTimeout(()=>{this.readyState=1;this.onmessage&&this.onmessage({data:JSON.stringify({type:'auth_required'})})},5)}
+const offline=()=>{try{return localStorage.getItem('__fake_offline')==='1'}catch(e){return false}};
+class FW{constructor(u){this.readyState=0;window.__ws=this;if(offline()){setTimeout(()=>{this.readyState=3;this.onclose&&this.onclose()},5);return}setTimeout(()=>{this.readyState=1;this.onmessage&&this.onmessage({data:JSON.stringify({type:'auth_required'})})},5)}
 send(s){const m=JSON.parse(s);(window.__sent=window.__sent||[]).push(m);const r=(res)=>setTimeout(()=>this.onmessage({data:JSON.stringify(res)}),3);
 if(m.type==='auth'){r({type:'auth_ok'});return}
 if(m.type==='todo/item/subscribe'){r({id:m.id,type:'result',success:true,result:null});setTimeout(()=>this.onmessage({data:JSON.stringify({id:m.id,type:'event',event:{items:R.recipes}})}),10);return}
@@ -20,5 +21,5 @@ r({id:m.id,type:'result',success:true,result:null})}
 close(){this.readyState=3;this.onclose&&this.onclose()}}
 window.WebSocket=FW;
 localStorage.setItem('essensplaner_settings',JSON.stringify({bring:'todo.zuhause'}));localStorage.setItem('essensplaner_auth',JSON.stringify({access_token:'x',refresh_token:'y',expires:Date.now()+3600000}));
-const o=window.fetch;window.fetch=(u,i)=>{u=String(u);if(u.indexOf('/api/calendars/')>=0)return Promise.resolve(new Response(JSON.stringify(R.events),{status:200}));return o(u,i)};
+const o=window.fetch;window.fetch=(u,i)=>{u=String(u);if(u.indexOf('/api/calendars/')>=0&&offline())return Promise.reject(new TypeError('Failed to fetch'));if(u.indexOf('/api/calendars/')>=0)return Promise.resolve(new Response(JSON.stringify(R.events),{status:200}));return o(u,i)};
 })();

@@ -125,6 +125,12 @@ Aufbau wie in der Merker-App: oben eine Statuskarte (Verbindung, Home-Assistant-
 
 Neueste Version oben. Bei jeder Änderung einen neuen Abschnitt "### Version x.y.z" direkt unter dieser Zeile einfügen.
 
+### Version 1.15.0
+
+- Offline weiterarbeiten am Plan: Ohne Verbindung zu Home Assistant kannst du Gerichte abhaken, als eingekauft markieren, eintragen, Reste einplanen, verschieben, bearbeiten und löschen. Die Änderungen erscheinen sofort und bleiben auch nach einem Neustart der App erhalten.
+- Sobald die Verbindung zurück ist, schickt die App sie der Reihe nach an Home Assistant und meldet „3 Änderungen übertragen“. Der Hinweis oben zeigt, wie viele Änderungen warten.
+- Rezepte, Ablage, Einkaufsliste, „Woche füllen“, Bewertung und Einstellungen gehen weiter nur mit Verbindung.
+
 ### Version 1.14.0
 
 - Ablage schlanker: Statt des großen Kastens steht oben neben „Füllen“ ein Knopf „+ Ablage“. Liegen Gerichte ohne Tag in der Ablage, erscheinen sie darunter als kleine Chips. Ist die Ablage leer, kostet sie keine eigene Zeile mehr.

@@ -289,6 +289,7 @@
     S.conn = 'unconfigured';
     S.fromSnap = false;
     if (pending) { clearTimeout(pending.timer); pending = null; }
+    queue = []; saveQueue();
     clearSnapshot();
     closeSheet();
   }
@@ -333,7 +334,7 @@
       S.recipes = S.rawRecipes.map(parseRecipe);
       S.recipesLoaded = true;
       S.rawEvents = Array.isArray(d.events) ? d.events : [];
-      S.events = S.rawEvents.map(parseEvent).filter((e) => e.date);
+      rebuildEvents();
       S.eventsLoaded = true;
       S.range = d.range || null;
       S.snapT = d.t || 0;
@@ -544,9 +545,101 @@
   }
   function shiftWindow(dir) { S.anchor = normalizeAnchor(addDays(windowStart(), dir * winLen())); }
 
+  /* ---------- Offline-Warteschlange für den Plan (wie in der Merker-App) ----------
+     Änderungen am Plan ohne Verbindung werden als Auftrag gespeichert ({op, cal, uid?, event?, localUid?}),
+     über den Stand aus HA gelegt und der Reihe nach gesendet, sobald die Verbindung da ist.
+     Neue Einträge ohne Netz haben eine vorläufige ID (local-…). Ändern oder Löschen davon wird in den Auftrag eingerechnet. */
+  const Q_KEY = 'essensplaner_queue';
+  const LOCAL = 'local-';
+  function loadQueue() {
+    try { const v = JSON.parse(localStorage.getItem(Q_KEY) || '[]'); return Array.isArray(v) ? v.filter((o) => o && o.op && o.cal) : []; }
+    catch (e) { return []; }
+  }
+  let queue = loadQueue();
+  let flushing = false;
+  function saveQueue() {
+    try { if (queue.length) localStorage.setItem(Q_KEY, JSON.stringify(queue)); else localStorage.removeItem(Q_KEY); } catch (e) { /* ohne Speicher bis zum Neustart */ }
+  }
+  const myQueue = () => queue.filter((o) => o.cal === S.settings.calendar);
+  function enqueueCal(op) {
+    if (op.uid && String(op.uid).indexOf(LOCAL) === 0) {
+      const add = queue.find((q) => q.op === 'create' && q.localUid === op.uid && !q.sending);
+      if (add) {
+        if (op.op === 'delete') queue = queue.filter((q) => q !== add);
+        else add.event = op.event;
+        return;
+      }
+    }
+    if (op.op === 'update' || op.op === 'delete') queue = queue.filter((q) => !(q.op === 'update' && q.uid === op.uid && !q.sending));
+    if (op.op === 'create') op.localUid = LOCAL + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36);
+    queue.push(op);
+  }
+  const asRaw = (uid, ev) => ({ uid: uid, summary: ev.summary, start: { dateTime: ev.dtstart }, end: { dateTime: ev.dtend }, description: ev.description });
+  function overlayEvents(raw) {
+    return myQueue().reduce((list, o) => {
+      if (o.op === 'create') return list.some((e) => e.uid === o.localUid) ? list : list.concat([asRaw(o.localUid, o.event)]);
+      if (o.op === 'update') return list.map((e) => (e.uid === o.uid ? Object.assign({}, e, asRaw(o.uid, o.event)) : e));
+      if (o.op === 'delete') return list.filter((e) => e.uid !== o.uid);
+      return list;
+    }, raw.slice());
+  }
+  function rebuildEvents() {
+    S.events = overlayEvents(S.rawEvents || []).map(parseEvent).filter((e) => e.date && !isPendingDel(e.uid));
+  }
+  function calSend(o) {
+    if (o.op === 'create') return ha.request({ type: 'calendar/event/create', entity_id: o.cal, event: o.event });
+    if (o.op === 'update') return ha.request({ type: 'calendar/event/update', entity_id: o.cal, uid: o.uid, event: o.event });
+    return ha.request({ type: 'calendar/event/delete', entity_id: o.cal, uid: o.uid });
+  }
+  const NO_CONN = 'Keine Verbindung zu Home Assistant';
+  /* Schreiben in den Kalender: mit Verbindung und leerer Warteschlange direkt, sonst hinten anstellen */
+  async function calWrite(o) {
+    o.cal = S.settings.calendar;
+    if (S.conn === 'online' && !queue.length) {
+      try { await calSend(o); return; }
+      catch (e) { if (e.message !== NO_CONN) throw e; }
+    }
+    enqueueCal(o);
+    saveQueue();
+    rebuildEvents();
+    if (S.conn === 'online') flushQueue();
+    else renderBanner();
+  }
+  async function flushQueue() {
+    if (flushing || !queue.length || S.conn !== 'online') return;
+    flushing = true;
+    let sent = 0, failed = 0;
+    try {
+      while (queue.length && S.conn === 'online') {
+        const o = queue[0];
+        if (o.cal !== S.settings.calendar) { queue.shift(); saveQueue(); continue; }
+        o.sending = true;
+        try { await calSend(o); sent++; queue.shift(); }
+        catch (e) {
+          o.sending = false;
+          if (S.conn !== 'online' || /Verbindung|Zeitüberschreitung/.test(e.message)) break;
+          queue.shift(); failed++;
+        }
+        saveQueue();
+      }
+    } finally { flushing = false; }
+    if (sent || failed) {
+      try { await loadEvents(); } catch (e) { rebuildEvents(); }
+      softRender();
+      if (failed) toast(sent + ' übertragen, ' + failed + (failed === 1 ? ' Änderung ging' : ' Änderungen gingen') + ' nicht (Eintrag in HA geändert oder gelöscht)', true);
+      else toast(sent === 1 ? '1 Änderung übertragen' : sent + ' Änderungen übertragen');
+    }
+  }
+  /* Plan ändern geht auch offline, sobald ein Stand da ist */
+  function needPlan() {
+    if (!S.eventsLoaded) { toast('Der Plan ist noch nicht geladen.', true); return false; }
+    return true;
+  }
+
   /* ---------- Laden ---------- */
   async function loadEvents() {
     if (!S.settings.calendar) return;
+    if (S.conn !== 'online') { rebuildEvents(); return; }
     const today = new Date();
     const ws = windowStart();
     const start = new Date(Math.min(addDays(today, -365).getTime(), addDays(ws, -7).getTime()));
@@ -554,7 +647,7 @@
     const q = '?start=' + encodeURIComponent(start.toISOString()) + '&end=' + encodeURIComponent(end.toISOString());
     const list = await ha.rest('/api/calendars/' + encodeURIComponent(S.settings.calendar) + q);
     S.rawEvents = Array.isArray(list) ? list : [];
-    S.events = S.rawEvents.map(parseEvent).filter((e) => e.date && !isPendingDel(e.uid));
+    rebuildEvents();
     S.range = { start: ymd(start), end: ymd(end) };
     S.eventsLoaded = true;
     S.fromSnap = false;
@@ -607,6 +700,7 @@
         });
       }
       await loadConfig();
+      await flushQueue();
       await loadEvents();
       loadEntities().then(() => softRender());
       SET.checkOnStart();
@@ -646,7 +740,7 @@
     toastTimer = setTimeout(() => { t.className = ''; }, opt.duration || (opt.err ? 5000 : 2800));
   }
   function needOnline() {
-    if (S.conn !== 'online') { toast('Keine Verbindung zu Home Assistant. Änderungen sind gesperrt.', true); return false; }
+    if (S.conn !== 'online') { toast('Ohne Verbindung zu Home Assistant geht das nicht. Den Plan kannst du auch offline ändern.', true); return false; }
     return true;
   }
   function run(fn) {
@@ -695,7 +789,11 @@
     if (S.auth) {
       const stand = S.fromSnap && S.snapT ? ' Stand: ' + standText(S.snapT) + '.' : '';
       if (S.conn === 'connecting') msg = 'Verbinde mit Home Assistant …' + stand;
-      else if (S.conn === 'offline') { msg = 'Keine Verbindung zu Home Assistant.' + stand + ' Änderungen sind gesperrt.'; err = true; }
+      else if (S.conn === 'offline') {
+        const n = myQueue().length;
+        msg = 'Keine Verbindung zu Home Assistant.' + stand + (n ? ' ' + n + (n === 1 ? ' Änderung wartet.' : ' Änderungen warten.') : '') + ' Den Plan kannst du weiter ändern.';
+        err = true;
+      }
       else if (S.conn === 'auth_error') { msg = 'Anmeldung abgelaufen. Bitte neu anmelden.'; err = true; }
     }
     b.hidden = !msg;
@@ -1085,8 +1183,7 @@
   async function writeEvent(o) {
     const t = slotTimes(o.date, slotOf(o.slot));
     const event = { summary: o.name, dtstart: localIso(t[0]), dtend: localIso(t[1]), description: JSON.stringify(o.meta) };
-    if (o.uid) await ha.request({ type: 'calendar/event/update', entity_id: S.settings.calendar, uid: o.uid, event: event });
-    else await ha.request({ type: 'calendar/event/create', entity_id: S.settings.calendar, event: event });
+    await calWrite(o.uid ? { op: 'update', uid: o.uid, event: event } : { op: 'create', event: event });
   }
   async function writeRecipe(o) {
     const desc = JSON.stringify(o.raw);
@@ -1118,7 +1215,7 @@
     return cfgChain;
   }
   async function createEntry(o) {
-    if (!needOnline()) return false;
+    if (!needPlan()) return false;
     const meta = { v: 1, gericht_uid: o.gericht_uid || null, slot: o.slot, status: o.status || 'geplant', portionen: o.portionen || S.config.standard_portionen, notiz: o.notiz || '' };
     if (o.eingekauft) meta.eingekauft = true;
     if (o.reste) meta.reste = true;
@@ -1145,11 +1242,11 @@
     try { await toggleCooked(uid); } finally { S.busy = false; }
   }
   async function removeEntry(ev) {
-    if (!needOnline()) return;
+    if (!needPlan()) return;
     await scheduleDelete({
       uid: ev.uid,
       label: '„' + entryName(ev) + '“',
-      run: () => ha.request({ type: 'calendar/event/delete', entity_id: S.settings.calendar, uid: ev.uid }),
+      run: () => calWrite({ op: 'delete', uid: ev.uid }),
       refresh: () => loadEvents(),
       restore: () => { if (!S.events.some((e) => e.uid === ev.uid)) S.events.push(ev); }
     });
@@ -1157,7 +1254,7 @@
     softRender();
   }
   async function moveEntryTo(ev, date, slot) {
-    if (!needOnline() || !date) return;
+    if (!needPlan() || !date) return;
     slot = slot || ev.slot;
     if (date === ev.date && slot === ev.slot) { toast('Liegt schon dort', true); return; }
     const old = { date: ev.date, slot: ev.slot };
@@ -1171,7 +1268,7 @@
       action: 'Rückgängig',
       onAction: () => run(async () => {
         const e2 = S.events.find((x) => x.uid === ev.uid);
-        if (!e2 || !needOnline()) return;
+        if (!e2 || !needPlan()) return;
         await updateEntry(e2, old);
         await loadEvents();
         render();
@@ -1220,7 +1317,7 @@
 
   async function toggleBought(uid) {
     const ev = S.events.find((e) => e.uid === uid);
-    if (!ev || !needOnline()) return;
+    if (!ev || !needPlan()) return;
     const next = !ev.eingekauft;
     ev.eingekauft = next;
     render();
@@ -1237,7 +1334,7 @@
   }
   async function toggleCooked(uid) {
     const ev = S.events.find((e) => e.uid === uid);
-    if (!ev || !needOnline()) return;
+    if (!ev || !needPlan()) return;
     const prev = ev.status;
     const next = prev === 'gekocht' ? 'geplant' : 'gekocht';
     ev.status = next;
@@ -1322,7 +1419,7 @@
     const title = document.createElement('b');
     title.textContent = r ? r.name : entryName(ev);
     const sub = document.createElement('span');
-    sub.textContent = r ? 'Gekocht. Wie war es?' : 'Gekocht';
+    sub.textContent = r && S.conn === 'online' ? 'Gekocht. Wie war es?' : 'Gekocht';
     head.appendChild(title);
     head.appendChild(sub);
     const undo = document.createElement('button');
@@ -1346,7 +1443,8 @@
     stars.className = 'rate-stars';
     stars.setAttribute('role', 'group');
     stars.setAttribute('aria-label', 'Bewertung');
-    for (let n = 1; r && n <= 5; n++) {
+    const rateOk = r && S.conn === 'online';
+    for (let n = 1; rateOk && n <= 5; n++) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'rate-star' + (n <= r.bewertung ? ' on' : '');
@@ -1377,7 +1475,7 @@
     rest.appendChild(rb);
     rest.appendChild(rp);
     box.appendChild(top);
-    if (r) box.appendChild(stars);
+    if (rateOk) box.appendChild(stars);
     box.appendChild(rest);
     box.hidden = false;
     box.className = 'show';
@@ -1412,7 +1510,7 @@
   async function planLeftovers(uid, date, slot) {
     hideRating();
     const ev = S.events.find((e) => e.uid === uid);
-    if (!ev || !date || !slot || !needOnline()) return;
+    if (!ev || !date || !slot || !needPlan()) return;
     const ok = await createEntry({ date: date, slot: slot, name: entryName(ev), gericht_uid: ev.gericht_uid, portionen: ev.portionen, status: 'geplant', eingekauft: true, reste: true });
     if (!ok) return;
     closeSheet();
@@ -1423,7 +1521,7 @@
   function openRestPick(uid) {
     hideRating();
     const ev = S.events.find((e) => e.uid === uid);
-    if (!ev || !needOnline()) return;
+    if (!ev || !needPlan()) return;
     S.sheet = { type: 'restpick', uid: uid };
     const def = restDefault(ev);
     // Mittag immer anbieten, auch wenn die Mahlzeit sonst nicht aktiv ist
@@ -2135,8 +2233,8 @@
       await ensureRange();
       render();
     }),
-    pick: (el) => { if (needOnline()) openPicker(el.dataset.d, el.dataset.slot); },
-    dayadd: (el) => { if (needOnline()) openDayAdd(el.dataset.d); },
+    pick: (el) => { if (needPlan()) openPicker(el.dataset.d, el.dataset.slot); },
+    dayadd: (el) => { if (needPlan()) openDayAdd(el.dataset.d); },
     pickrecipe: (el) => run(async () => {
       const sh = S.sheet;
       const r = recipeById(el.dataset.uid);
@@ -2213,7 +2311,7 @@
     },
     entrycook: (el) => { closeSheet(); return toggleCooked(el.dataset.uid); },
     entrysave: (el) => run(async () => {
-      if (!needOnline()) return;
+      if (!needPlan()) return;
       const ev = S.events.find((e) => e.uid === el.dataset.uid);
       if (!ev) return;
       const date = $('#e_date').value;
@@ -2228,7 +2326,7 @@
       toast('Gespeichert');
     }),
     entrydel: (el) => run(async () => {
-      if (!needOnline()) return;
+      if (!needPlan()) return;
       const ev = S.events.find((e) => e.uid === el.dataset.uid);
       if (!ev) return;
       closeSheet();
@@ -2255,7 +2353,7 @@
       render();
     }),
     rdetail: (el) => openRecipeDetail(el.dataset.uid),
-    plan: (el) => { if (needOnline()) openPlan(el.dataset.uid); },
+    plan: (el) => { if (needPlan()) openPlan(el.dataset.uid); },
     planok: (el) => run(async () => {
       const r = recipeById(el.dataset.uid);
       const date = $('#p_date').value;
@@ -2438,11 +2536,11 @@
   window.addEventListener('online', () => ha.ensure());
   window.EPSwipe.init({
     onRight: (uid) => swipeCook(uid),
-    onLeftHalf: (uid) => { if (needOnline()) openMove(uid); },
+    onLeftHalf: (uid) => { if (needPlan()) openMove(uid); },
     onLeftFull: (uid) => {
       const ev = S.events.find((e) => e.uid === uid);
       if (!ev) return;
-      if (!needOnline()) { render(); return; }
+      if (!needPlan()) { render(); return; }
       return removeEntry(ev);
     }
   });
