@@ -1311,7 +1311,7 @@
       '<div class="menu-group" style="margin:0">' + rows.join('') + '</div>' +
       '<div class="' + (multi ? 'grid2' : '') + '"><div class="field"><label for="mv_date">Anderes Datum</label><input type="date" id="mv_date" value="' + ev.date + '"></div>' +
       (multi ? '<div class="field"><label for="mv_slot">Mahlzeit</label><select id="mv_slot">' + slots.map((sl) => '<option value="' + esc(sl.key) + '"' + (sl.key === ev.slot ? ' selected' : '') + '>' + esc(sl.label) + '</option>').join('') + '</select></div>' : '') + '</div>' +
-      '<div class="actions move-actions"><button class="btn press" type="button" data-a="moveablage" data-uid="' + esc(uid) + '">Ohne Tag (Ablage)</button>' +
+      '<div class="actions move-actions"><button class="btn press btn-abl" type="button" data-a="moveablage" data-uid="' + esc(uid) + '">Ohne Tag (Ablage)</button>' +
       '<button class="btn press" type="button" data-a="moveother" data-uid="' + esc(uid) + '">Dorthin verschieben</button></div>');
   }
 

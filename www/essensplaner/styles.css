@@ -903,3 +903,5 @@ input[type="checkbox"]:not(.switch):focus-visible { outline: 2px solid var(--acc
 .abl .abl-chip i, .abl .abl-chip i.on { width: 22px; height: 22px; border-radius: 7px; border: 0; display: grid; place-items: center; background: transparent; color: var(--accent-text); }
 .abl .abl-chip i.on { background: var(--m-vegi); color: var(--m-fg); }
 
+/* 1.15.1 „Ohne Tag (Ablage)“ im Verschieben-Fenster wie der Knopf „+ Ablage“ */
+.btn.btn-abl:not(.primary):not(.danger) { border: 1.5px dashed var(--accent); background: var(--accent-soft); color: var(--accent-text); font-weight: 700; }

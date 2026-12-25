@@ -125,6 +125,10 @@ Aufbau wie in der Merker-App: oben eine Statuskarte (Verbindung, Home-Assistant-
 
 Neueste Version oben. Bei jeder Änderung einen neuen Abschnitt "### Version x.y.z" direkt unter dieser Zeile einfügen.
 
+### Version 1.15.1
+
+- Verschieben: Der Knopf „Ohne Tag (Ablage)“ sieht jetzt aus wie „+ Ablage“ im Wochenplan, gestrichelt in der Akzentfarbe.
+
 ### Version 1.15.0
 
 - Offline weiterarbeiten am Plan: Ohne Verbindung zu Home Assistant kannst du Gerichte abhaken, als eingekauft markieren, eintragen, Reste einplanen, verschieben, bearbeiten und löschen. Die Änderungen erscheinen sofort und bleiben auch nach einem Neustart der App erhalten.

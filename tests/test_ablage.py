@@ -23,6 +23,8 @@ with start() as T:
     pg.mouse.up(); pg.wait_for_timeout(600)
     ok('Belegt markiert',J("document.querySelectorAll('.mvslot.taken').length")>0)
     pg.screenshot(path=os.path.join(OUT,'move171.png'))
+    look=lambda s: J("(()=>{const c=getComputedStyle(document.querySelector('%s'));return [c.borderTopStyle,c.borderTopColor,c.backgroundColor,c.color]})()"%s)
+    ok('Ablage-Knopf wie + Ablage im Plan',look('[data-a=moveablage]')==look('.abl-add') and look('.abl-add')[0]=='dashed',(look('[data-a=moveablage]'),look('.abl-add')))
     J("document.querySelector('[data-a=moveablage]').click()"); pg.wait_for_timeout(1000)
     ok('Aus Plan in Ablage',J("document.querySelectorAll('.abl-chip:not(.add)').length")==3 and not J("!!document.querySelector('.swipe[data-uid=w1]')"))
     pg.screenshot(path=os.path.join(OUT,'abl-woche.png'))
