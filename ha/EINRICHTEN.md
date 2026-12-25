@@ -1,6 +1,6 @@
 # Essensplaner aus GitHub nach Home Assistant holen
 
-Einmal einrichten. Danach holt HA die neueste Version von `main` nach `/config/www/essensplaner`, sobald dort ein neuer Commit landet. Zusätzlich gibt es einen Knopf zum Aktualisieren von Hand. Die App zeigt beim nächsten Öffnen "Neue Version installiert" mit "Neu laden".
+Einmal einrichten. Danach meldet HA jeden neuen Commit auf `main` aufs Handy und holt die neueste Version nach `/config/www/essensplaner`, sobald du auf "Installieren" tippst. Zusätzlich gibt es einen Knopf fürs Dashboard. Die App zeigt beim nächsten Öffnen "Neue Version installiert" mit "Neu laden".
 
 Gleicher Aufbau wie bei Merker. Wer Merker schon so eingerichtet hat, kennt alle Schritte. Die GitHub-Integration aus Schritt 4 gibt es dann schon, dort kommt nur das zweite Repository dazu.
 
@@ -38,7 +38,7 @@ sequence:
   - action: shell_command.essensplaner_update
     response_variable: result
     continue_on_error: true
-  - action: notify.mobile_app_p9p
+  - action: notify.mobile_app_DEIN_HANDY
     data:
       title: 🍽️ Essensplaner
       message: >-
@@ -46,7 +46,7 @@ sequence:
         {% else %}⚠️ Update fehlgeschlagen: {{ (result.stderr or result.stdout) if result is defined else 'keine Antwort' }}{% endif %}
 ```
 
-Speichern. Die Entität heißt `script.essensplaner_aktualisieren` und lässt sich als Knopf aufs Dashboard legen. Die Nachricht geht an das Pixel. Ohne Nachricht den zweiten Schritt (`notify…`) löschen.
+Speichern. Die Entität heißt `script.essensplaner_aktualisieren` und lässt sich als Knopf aufs Dashboard legen. `DEIN_HANDY` durch den Namen deines Handys ersetzen. Ohne Nachricht den zweiten Schritt (`notify…`) löschen.
 
 ## 4. GitHub-Integration
 
@@ -54,45 +54,68 @@ Einstellungen → Geräte & Dienste → **GitHub** → "Konfigurieren" und zusä
 
 Es entsteht ein Gerät "korkfabrik/Essensplaner" mit dem Sensor "Letzter Commit". Seine Entitäts-ID steht nach Antippen unter dem Zahnrad.
 
-## 5. Automation: Update bei neuem Commit
+## 5. Automation: neue Version melden
 
-Reiter **Automatisierungen** → Neue Automation → ⋮ → "In YAML bearbeiten". Bei dir heißt der Sensor `sensor.korkfabrik_essensplaner_letzter_commit`. Sonst die ID aus Schritt 4 eintragen. Die Automation aktualisiert selbst und schickt das Ergebnis mit der Commit-Nachricht aufs Pixel:
+Reiter **Automatisierungen** → Neue Automation → ⋮ → "In YAML bearbeiten". Heißt dein Sensor anders, die ID aus Schritt 4 eintragen. `DEIN_HANDY` durch den Namen deines Handys ersetzen (Entwicklerwerkzeuge → Aktionen, Suche nach `mobile_app`):
 
 ```yaml
-alias: Essensplaner bei neuem Commit aktualisieren
-description: Holt die App nach jedem neuen Commit auf main aus GitHub und meldet das Ergebnis
+alias: "Essensplaner: neue Version melden"
+description: Meldet neue Commits auf main. Installiert wird erst nach Tipp auf "Installieren".
 triggers:
   - trigger: state
-    entity_id:
-      - sensor.korkfabrik_essensplaner_letzter_commit
+    id: neu
+    entity_id: sensor.korkfabrik_essensplaner_letzter_commit
     attribute: sha
-conditions:
-  - condition: template
-    value_template: |-
-      {{ trigger.from_state is not none
-         and trigger.from_state.state not in ['unknown', 'unavailable']
-         and trigger.to_state.state not in ['unknown', 'unavailable'] }}
+  - trigger: event
+    id: installieren
+    event_type: mobile_app_notification_action
+    event_data:
+      action: ESSENSPLANER_INSTALLIEREN
+conditions: []
 actions:
-  - action: shell_command.essensplaner_update
-    response_variable: result
-    continue_on_error: true
-  - action: notify.mobile_app_p9p
-    data:
-      title: 🍽️ Essensplaner
-      message: >-
-        {% if result is defined and result.returncode == 0 %}✅ {{ result.stdout }}
-        {% else %}⚠️ Update fehlgeschlagen: {{ (result.stderr or result.stdout) if result is defined else 'keine Antwort' }}{% endif %}
-        · 📝 {{ trigger.to_state.state | truncate(80) }}
-mode: single
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: neu
+          - condition: template
+            value_template: >-
+              {{ trigger.from_state is not none and trigger.to_state is not none
+                 and trigger.from_state.state not in ['unknown', 'unavailable']
+                 and trigger.to_state.state not in ['unknown', 'unavailable'] }}
+        sequence:
+          - action: notify.mobile_app_DEIN_HANDY
+            data:
+              title: 🍽️ Essensplaner
+              message: "Neuer Stand auf GitHub: {{ trigger.to_state.state | truncate(120) }}"
+              data:
+                tag: essensplaner_update
+                actions:
+                  - action: ESSENSPLANER_INSTALLIEREN
+                    title: Installieren
+                  - action: URI
+                    title: Ansehen
+                    uri: https://github.com/korkfabrik/Essensplaner/commits/main
+      - conditions:
+          - condition: trigger
+            id: installieren
+        sequence:
+          - action: script.essensplaner_aktualisieren
+mode: queued
 ```
+
+Die Nachricht hat zwei Knöpfe: "Ansehen" öffnet die Änderungen auf GitHub, "Installieren" startet das Skript aus Schritt 3. Ohne Tipp ändert sich nichts. Installiert wird immer der neueste Stand von `main`.
+
+Warum nicht von selbst: Die App läuft unter der Adresse deines Home Assistant und hat dort deine Anmeldung. Käme jemand an das GitHub-Konto, landete fremder Code sonst ohne dein Zutun in deinem Home Assistant.
+
+Gibt es noch die alte Automation "Essensplaner bei neuem Commit aktualisieren", dort das ganze YAML durch dieses hier ersetzen. Sonst installiert sie weiter von selbst.
 
 Hat der Sensor kein Attribut `sha`, die Zeile `attribute: sha` löschen. Dann löst eine neue Commit-Nachricht aus.
 
-Die Integration fragt GitHub regelmäßig ab. Ein Update kommt deshalb einige Minuten nach dem Push. Ob die Automation gelaufen ist: Automation öffnen → ⋮ → "Traces".
+Die Integration fragt GitHub regelmäßig ab. Die Nachricht kommt deshalb einige Minuten nach dem Push. Ob die Automation gelaufen ist: Automation öffnen → ⋮ → "Traces".
 
 ## Privates Repository
 
-Ist das Repository privat, braucht das Skript einen Token mit Leserecht: GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token. Repository access: nur dieses Repository. Permissions: Contents = Read-only. Den Token als einzige Zeile in `/config/.essensplaner_github_token` schreiben. Die GitHub-Integration sieht ein privates Repository nicht. Dann statt Schritt 4 und 5 den Knopf aus Schritt 3 nutzen oder das Skript per Zeit-Auslöser starten.
+Ist das Repository privat, braucht das Skript einen Token mit Leserecht: GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token. Repository access: nur dieses Repository. Permissions: Contents = Read-only. Den Token als einzige Zeile in `/config/.essensplaner_github_token` schreiben. Die GitHub-Integration sieht ein privates Repository nicht. Dann statt Schritt 4 und 5 den Knopf aus Schritt 3 nutzen.
 
 ## Fehler
 

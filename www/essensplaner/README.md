@@ -166,7 +166,7 @@ Rezepte:
 
 ### Version 1.13.0
 
-- Sicherungen gehören zum angemeldeten Home-Assistant-Benutzer: „Einstellungen von Stephan vom …“.
+- Sicherungen gehören zum angemeldeten Home-Assistant-Benutzer: „Einstellungen von Anna vom …“.
 - Beim Start fragt die App nur nach eigenen Sicherungen. Auf einem neuen Gerät bekommst du nach der Anmeldung deine Einstellungen angeboten, nicht die von jemand anderem.
 - Je Benutzer bleiben die letzten 5 Sicherungen, die der anderen werden nicht mehr gelöscht.
 - „Sicherung laden“ zeigt die eigenen oben, die der anderen mit Namen darunter.
