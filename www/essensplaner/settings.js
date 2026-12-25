@@ -237,7 +237,7 @@
         try {
           const u = await X.ha.request({ type: 'auth/current_user' });
           if (u && u.id) me = { id: String(u.id), name: String(u.name || '') };
-        } catch (e) { /* ohne Benutzer: Sicherung gilt für alle */ }
+        } catch (e) { /* unbekannt: der Aufrufer entscheidet */ }
         return me;
       }
       // Eigene Sicherung: gleiche Benutzer-ID. Ältere Sicherungen ohne Benutzer zählen für jeden.
@@ -260,12 +260,14 @@
       async function saveToHa() {
         if (!X.needOnline()) return;
         const u = await currentUser();
+        // Ohne Benutzer wäre nicht klar, wem die Sicherung gehört und welche alten weg dürfen
+        if (!u) throw new Error('Home Assistant hat den Benutzer nicht genannt. Bitte noch einmal versuchen.');
         const d = exportData();
-        await X.ha.callService('todo', 'add_item', { item: 'Einstellungen ' + (u && u.name ? 'von ' + u.name + ' ' : '') + 'vom ' + backupDate(d.exported), description: JSON.stringify(d) }, X.S.settings.config);
+        await X.ha.callService('todo', 'add_item', { item: 'Einstellungen ' + (u.name ? 'von ' + u.name + ' ' : '') + 'vom ' + backupDate(d.exported), description: JSON.stringify(d) }, X.S.settings.config);
         setSeen(d.exported);
         try {
           // Nur die eigenen aufräumen: die letzten 5 je Benutzer bleiben
-          const old = (await haBackups()).filter((x) => x.b.user && u ? x.b.user.id === u.id : isMine(x.b, u)).slice(KEEP_BACKUPS).map((x) => x.uid);
+          const old = (await haBackups()).filter((x) => x.b.user && x.b.user.id === u.id).slice(KEEP_BACKUPS).map((x) => x.uid);
           if (old.length) await X.ha.callService('todo', 'remove_item', { item: old }, X.S.settings.config);
         } catch (e) { /* Aufräumen ist nicht wichtig */ }
         X.toast('Einstellungen gesichert');
@@ -345,7 +347,7 @@
         startChecked = true;
         let list;
         let u;
-        try { u = await currentUser(); list = (await haBackups()).filter((x) => isMine(x.b, u)); } catch (e) { return; }
+        try { u = await currentUser(); if (!u) return; list = (await haBackups()).filter((x) => isMine(x.b, u)); } catch (e) { return; }
         const b = list[0] && list[0].b;
         if (!b || b.exported <= getSeen() || X.S.sheet) return;
         const yes = await X.confirmSheet({ title: 'Gesicherte Einstellungen gefunden',

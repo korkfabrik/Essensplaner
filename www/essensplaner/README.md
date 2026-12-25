@@ -125,6 +125,14 @@ Aufbau wie in der Merker-App: oben eine Statuskarte (Verbindung, Home-Assistant-
 
 Neueste Version oben. Bei jeder Änderung einen neuen Abschnitt "### Version x.y.z" direkt unter dieser Zeile einfügen.
 
+### Version 1.15.3
+
+- Gericht auswählen: Enter nimmt ein Rezept nur noch, wenn der Text im Namen steht. Treffer in Zutaten oder Tags zählen dafür nicht mehr.
+- Das Fenster nach dem Kochen schließt sich, sobald du die Kochmütze wieder antippst. „Rückgängig“ kann nichts mehr aus Versehen auf gekocht setzen.
+- Reste bleiben Reste, auch über die Ablage, „Woche füllen“ und den Export und Import.
+- Import von Plan und Ablage: Was in der Datei fehlt, bleibt bei vorhandenen Einträgen unverändert. Eine Änderung nur an „eingekauft“ wird jetzt erkannt.
+- Sicherungen: Aufgeräumt werden nur noch die eigenen. Kennt die App den Benutzer gerade nicht, bricht sie mit einer Meldung ab.
+
 ### Version 1.15.2
 
 Offline und bei wackeliger Verbindung:

@@ -131,6 +131,7 @@ with start(patch=patch) as T:
     J, wait, offline, online, plan, empty, in_ha, shown = helpers(pg)
     pg.goto(U + '#woche'); wait("!!document.querySelector('.swipe[data-uid=w1]')")
     offline(); plan('2026-11-16', 'Fenster')
+    wait("(localStorage.getItem('essensplaner_snapshot')||'').includes('w1')")  # wird leicht verzögert gespeichert
     p2 = T.ctx.new_page(); p2.clock.install(time='2026-11-14T12:00:00'); p2.goto(U + '#woche')
     ok('Zweites Fenster zeigt die wartende Änderung', helpers(p2)[1]("[...document.querySelectorAll('.ecard h2')].some(h=>h.textContent==='Fenster')"))
     J("localStorage.removeItem('__fake_offline')")

@@ -1501,6 +1501,7 @@
   async function toggleCooked(uid) {
     const ev = evById(uid);
     if (!ev || !needPlan()) return;
+    hideRating(); // gehört zum vorigen Stand, sein Rückgängig würde sonst falsch herum wirken
     const prev = ev.status;
     const next = prev === 'gekocht' ? 'geplant' : 'gekocht';
     ev.status = next;
@@ -1727,6 +1728,7 @@
   function ablageAdd(o) {
     const item = { id: 'a' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), name: o.name, gericht_uid: o.gericht_uid || null, portionen: o.portionen || S.config.standard_portionen, eingekauft: o.eingekauft !== false };
     if (o.notiz) item.notiz = o.notiz;
+    if (o.reste) item.reste = true;
     return patchConfig((c) => { if (!Array.isArray(c.ablage)) c.ablage = []; c.ablage.push(item); }, true);
   }
   const ablageRemove = (id) => patchConfig((c) => { c.ablage = (c.ablage || []).filter((a) => a.id !== id); }, true);
@@ -1734,7 +1736,7 @@
   async function ablageAssign(id, date, slot) {
     const a = ablage().find((x) => x.id === id);
     if (!a || !needOnline() || !date) return;
-    const ok = await createEntry({ date: date, slot: slot, name: ablageName(a), gericht_uid: a.gericht_uid, portionen: a.portionen, status: 'geplant', eingekauft: a.eingekauft, notiz: a.notiz, noQueue: true });
+    const ok = await createEntry({ date: date, slot: slot, name: ablageName(a), gericht_uid: a.gericht_uid, portionen: a.portionen, status: 'geplant', eingekauft: a.eingekauft, notiz: a.notiz, reste: a.reste, noQueue: true });
     if (!ok) return;
     await ablageRemove(id);
     closeSheet();
@@ -1915,6 +1917,7 @@
       for (const p of plan) {
         const meta = { v: 1, gericht_uid: p.gericht_uid || null, slot: sh.slot, status: 'geplant', portionen: (p.a && p.a.portionen) || S.config.standard_portionen, notiz: (p.a && p.a.notiz) || '', auto: runId };
         if (p.ablageId && p.a.eingekauft) meta.eingekauft = true;
+        if (p.ablageId && p.a.reste) meta.reste = true;
         await writeEvent({ date: p.date, slot: sh.slot, name: p.name, meta: meta, noQueue: true });
         n++;
       }
@@ -2453,7 +2456,7 @@
       const ev = evById(el.dataset.uid);
       if (!ev || !needOnline()) return;
       // Erst in die Ablage legen, dann den Termin löschen (so geht bei einem Fehler nichts verloren)
-      const done = await ablageAdd({ name: entryName(ev), gericht_uid: ev.gericht_uid, portionen: ev.portionen, eingekauft: !!ev.eingekauft, notiz: ev.notiz });
+      const done = await ablageAdd({ name: entryName(ev), gericht_uid: ev.gericht_uid, portionen: ev.portionen, eingekauft: !!ev.eingekauft, notiz: ev.notiz, reste: ev.reste });
       if (done === false) return;
       await calWrite({ op: 'delete', uid: ev.uid, from: ev.date, noQueue: true });
       await loadEvents();
@@ -2463,7 +2466,7 @@
     }),
     cook: (el) => toggleCooked(el.dataset.uid),
     rate: (el) => rateRecipe(el.dataset.uid, +el.dataset.n),
-    rateundo: (el) => { hideRating(); return toggleCooked(el.dataset.uid); },
+    rateundo: (el) => { hideRating(); const ev = evById(el.dataset.uid); return ev && ev.status === 'gekocht' ? toggleCooked(el.dataset.uid) : undefined; },
     ratehide: () => hideRating(),
     restplan: (el) => { const ev = evById(el.dataset.uid); const d = restDefault(ev); return planLeftovers(el.dataset.uid, d.date, d.slot); },
     restpick: (el) => openRestPick(el.dataset.uid),
@@ -2660,9 +2663,14 @@
     if (e.key === 'Escape' && S.sheet) { closeSheet(); return; }
     if (e.key === 'Enter' && e.target && e.target.dataset && e.target.dataset.enter) { e.preventDefault(); const b = $(e.target.dataset.enter); if (b) b.click(); return; }
     if (e.key === 'Enter' && e.target && e.target.id === 'pq') {
-      // Passt genau ein Rezept, wird es genommen. Sonst freier Eintrag mit dem Text (oder das erste Rezept).
-      const recs = document.querySelectorAll('#plist [data-a="pickrecipe"]');
-      const b = recs.length === 1 ? recs[0] : ($('#plist [data-a="pickfree"]') || recs[0]);
+      // Gleicher Name oder genau ein Rezept mit dem Text im Namen: dieses Rezept. Sonst freier Eintrag.
+      // Die Liste findet auch Zutaten und Tags, darauf darf Enter nicht hereinfallen (Zwei → Zweig Rosmarin).
+      const text = lc(e.target.value);
+      const recs = Array.from(document.querySelectorAll('#plist [data-a="pickrecipe"]'));
+      const nameOf = (x) => lc((recipeById(x.dataset.uid) || {}).name);
+      const words = text.split(/\s+/).filter(Boolean);
+      const named = words.length ? recs.filter((x) => words.every((w) => nameOf(x).indexOf(w) >= 0)) : [];
+      const b = recs.find((x) => text && nameOf(x) === text) || (named.length === 1 ? named[0] : ($('#plist [data-a="pickfree"]') || recs[0]));
       if (b) { e.preventDefault(); b.click(); }
       return;
     }

@@ -221,14 +221,14 @@
       else if (scope === 'gekocht') evs = evs.filter((e) => e.status === 'gekocht');
       evs.sort((a, b) => a.date.localeCompare(b.date) || X.slotIdx(a.slot) - X.slotIdx(b.slot));
       return JSON.stringify({
-        _anleitung: 'Export des Plans der App Essensplaner. Bearbeite oder ergänze nur die Liste „termine“ und gib sie als gültiges JSON in genau dieser Struktur zurück. Bei vorhandenen Terminen die „id“ unverändert lassen, neue Termine ohne „id“ anlegen. „gericht“ ist der Name, „gericht_id“ verknüpft mit einem Gericht aus dem Gerichte-Export (fehlt sie, wird nach dem Namen gesucht, sonst entsteht ein freier Eintrag). „datum“ als JJJJ-MM-TT. „mahlzeit“ und „status“ siehe „erlaubt“. „ablage“ sind Gerichte ohne Tag: „id“ behalten, neue ohne „id“, Felder wie bei den Terminen ohne „datum“ und „mahlzeit“. Der Import ergänzt die Ablage, er löscht nichts.',
+        _anleitung: 'Export des Plans der App Essensplaner. Bearbeite oder ergänze nur die Liste „termine“ und gib sie als gültiges JSON in genau dieser Struktur zurück. Bei vorhandenen Terminen die „id“ unverändert lassen, neue Termine ohne „id“ anlegen. „gericht“ ist der Name, „gericht_id“ verknüpft mit einem Gericht aus dem Gerichte-Export (fehlt sie, wird nach dem Namen gesucht, sonst entsteht ein freier Eintrag). „datum“ als JJJJ-MM-TT. „mahlzeit“ und „status“ siehe „erlaubt“. „ablage“ sind Gerichte ohne Tag: „id“ behalten, neue ohne „id“, Felder wie bei den Terminen ohne „datum“ und „mahlzeit“. Der Import ergänzt die Ablage, er löscht nichts. „reste“: true kennzeichnet Reste, sie zählen nicht als gekocht. Felder, die bei vorhandenen Einträgen fehlen, bleiben unverändert.',
         format: 'essensplaner-plan', version: 1, erstellt: t,
         erlaubt: { mahlzeit: S.config.slots.map((s) => s.key), status: ['geplant', 'gekocht'] },
-        termine: evs.map((e) => ({ id: e.uid, datum: e.date, mahlzeit: e.slot, gericht: X.entryName(e), gericht_id: e.gericht_uid, status: e.status, portionen: e.portionen, notiz: e.notiz, eingekauft: !!e.eingekauft })),
+        termine: evs.map((e) => ({ id: e.uid, datum: e.date, mahlzeit: e.slot, gericht: X.entryName(e), gericht_id: e.gericht_uid, status: e.status, portionen: e.portionen, notiz: e.notiz, eingekauft: !!e.eingekauft, reste: !!e.reste })),
         // Ablage (Gerichte ohne Tag): immer vollständig, unabhängig vom Zeitraum
         ablage: (Array.isArray(S.config.ablage) ? S.config.ablage : []).map((a) => {
           const r = a.gericht_uid ? S.recipes.find((x) => x.uid === a.gericht_uid) : null;
-          return { id: a.id, gericht: r ? r.name : (a.name || ''), gericht_id: a.gericht_uid || null, portionen: a.portionen || 0, eingekauft: !!a.eingekauft, notiz: a.notiz || '' };
+          return { id: a.id, gericht: r ? r.name : (a.name || ''), gericht_id: a.gericht_uid || null, portionen: a.portionen || 0, eingekauft: !!a.eingekauft, notiz: a.notiz || '', reste: !!a.reste };
         })
       }, null, 2);
     }
@@ -250,6 +250,18 @@
       const eByUid = new Map(S.events.map((e) => [e.uid, e]));
       const eBySig = new Map(S.events.map((e) => [e.date + '|' + e.slot + '|' + lc(X.entryName(e)), e]));
       const firstSlot = (S.config.slots.find((s) => s.aktiv) || S.config.slots[0]).key;
+      // Angaben aus der Datei. Fehlt ein Feld, gilt der Wert des vorhandenen Eintrags (old), bei neuen die Vorgabe.
+      const given = (e, k) => e[k] !== undefined && e[k] !== null;
+      const bool = (v) => v === true || ['true', 'ja', '1'].indexOf(lc(v)) >= 0;
+      const pick = (e, old, bought) => {
+        const p = Math.round(parseNum(e.portionen));
+        return {
+          portionen: p >= 1 ? p : ((old && +old.portionen) || S.config.standard_portionen),
+          notiz: given(e, 'notiz') ? String(e.notiz).trim() : ((old && old.notiz) || ''),
+          eingekauft: given(e, 'eingekauft') ? bool(e.eingekauft) : (old ? !!old.eingekauft : bought),
+          reste: given(e, 'reste') ? bool(e.reste) : !!(old && old.reste)
+        };
+      };
       const seen = new Set();
       const items = [];
       const notFound = new Set();
@@ -260,7 +272,8 @@
         const date = String(e.datum || e.date || '').trim();
         const name0 = String(e.gericht || e.name || '').trim();
         if (!validDate(date)) { items.push({ status: 'skip', name: name0 || label, date: date, reason: 'Datum fehlt oder ist ungültig (JJJJ-MM-TT)' }); return; }
-        let slot = firstSlot;
+        const byId = e.id != null && e.id !== '' ? eByUid.get(String(e.id)) : null;
+        let slot = byId ? byId.slot : firstSlot;
         const slotRaw = e.mahlzeit != null ? e.mahlzeit : e.slot;
         if (slotRaw != null && String(slotRaw).trim() !== '') {
           const hit = S.config.slots.find((s) => lc(s.key) === lc(slotRaw) || lc(s.label) === lc(slotRaw));
@@ -271,24 +284,22 @@
         const recipe = (gid && rByUid.get(gid)) || (name0 && rByName.get(lc(name0))) || null;
         if (!recipe && !name0) { items.push({ status: 'skip', name: label, date: date, reason: 'Weder Gericht noch Gericht-ID angegeben' }); return; }
         const name = recipe ? recipe.name : name0;
-        const status = STATUS_DONE.indexOf(lc(e.status)) >= 0 ? 'gekocht' : 'geplant';
-        let portionen = Math.round(parseNum(e.portionen));
-        if (!(portionen >= 1)) portionen = S.config.standard_portionen;
-        const notiz = String(e.notiz || '').trim();
         const sig = date + '|' + slot + '|' + lc(name);
-        let target = e.id != null && e.id !== '' ? eByUid.get(String(e.id)) : null;
+        let target = byId;
         let matchedBy = target ? 'id' : '';
         if (!target) { target = eBySig.get(sig); if (target) matchedBy = 'datum'; }
         const key = target ? 'u:' + target.uid : 's:' + sig;
         if (seen.has(key)) { items.push({ status: 'skip', name: name, date: date, reason: 'Kommt in der Datei doppelt vor' }); return; }
         seen.add(key);
-        const meta = { v: 1, gericht_uid: recipe ? recipe.uid : null, slot: slot, status: status, portionen: portionen, notiz: notiz };
-        if (e.eingekauft !== undefined) meta.eingekauft = !!e.eingekauft;
+        const status = given(e, 'status') ? (STATUS_DONE.indexOf(lc(e.status)) >= 0 ? 'gekocht' : 'geplant') : (target ? target.status : 'geplant');
+        const val = pick(e, target, false);
+        const meta = { v: 1, gericht_uid: recipe ? recipe.uid : null, slot: slot, status: status, portionen: val.portionen, notiz: val.notiz, eingekauft: val.eingekauft, reste: val.reste };
+        if (!target) ['eingekauft', 'reste'].forEach((k) => { if (!meta[k]) delete meta[k]; });
         const linked = !!recipe;
         if (S.range && (date < S.range.start || date > S.range.end)) outside++;
         if (target) {
           const same = target.date === date && target.slot === slot && target.status === status && (target.gericht_uid || null) === meta.gericht_uid &&
-            target.portionen === portionen && target.notiz === notiz && X.entryName(target) === name;
+            (target.portionen || S.config.standard_portionen) === val.portionen && target.notiz === val.notiz && !!target.eingekauft === val.eingekauft && !!target.reste === val.reste && X.entryName(target) === name;
           if (same) { items.push({ status: 'same', name: name, date: date, slot: slot, uid: target.uid, linked: linked, matchedBy: matchedBy }); return; }
           items.push({ status: 'update', name: name, date: date, slot: slot, uid: target.uid, meta: Object.assign({}, target.meta, meta), linked: linked, matchedBy: matchedBy });
         } else {
@@ -311,15 +322,13 @@
           const recipe = (gid && rByUid.get(gid)) || (name0 && rByName.get(lc(name0))) || null;
           if (!recipe && !name0) { items.push({ abl: true, status: 'skip', name: label, reason: 'Weder Gericht noch Gericht-ID angegeben' }); return; }
           const name = recipe ? recipe.name : name0;
-          let portionen = Math.round(parseNum(e.portionen));
-          if (!(portionen >= 1)) portionen = S.config.standard_portionen;
-          const val = { name: name, gericht_uid: recipe ? recipe.uid : null, portionen: portionen, eingekauft: e.eingekauft === undefined ? true : !!e.eingekauft, notiz: String(e.notiz || '').trim() };
           const target = (e.id != null && e.id !== '' && aById.get(String(e.id))) || aByName.get(lc(name)) || null;
           const key = target ? 'u:' + target.id : 'n:' + lc(name);
           if (seenA.has(key)) { items.push({ abl: true, status: 'skip', name: name, reason: 'Kommt in der Datei doppelt vor' }); return; }
           seenA.add(key);
+          const val = Object.assign({ name: name, gericht_uid: recipe ? recipe.uid : null }, pick(e, target, true));
           if (target) {
-            const same = aName(target) === name && (target.gericht_uid || null) === val.gericht_uid && (+target.portionen || 0) === portionen && !!target.eingekauft === val.eingekauft && (target.notiz || '') === val.notiz;
+            const same = aName(target) === name && (target.gericht_uid || null) === val.gericht_uid && (+target.portionen || S.config.standard_portionen) === val.portionen && !!target.eingekauft === val.eingekauft && (target.notiz || '') === val.notiz && !!target.reste === val.reste;
             items.push({ abl: true, status: same ? 'same' : 'update', name: name, id: target.id, val: val, linked: !!recipe });
           } else items.push({ abl: true, status: 'new', name: name, val: val, linked: !!recipe });
         });

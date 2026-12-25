@@ -11,14 +11,19 @@ results = []
 ok = lambda name, cond, info='': results.append((name, bool(cond), info))
 
 
-def make_tarball(path, sw_version=None):
+def make_tarball(path, sw_version=None, version_to=None, extra=None):
     """Wie der GitHub-Tarball: ein Ordner oben, darin das Repository."""
     top = 'korkfabrik-Essensplaner-abc1234'
     with tarfile.open(path, 'w:gz') as tf:
         for name in sorted(os.listdir(APP)):
             full = os.path.join(APP, name)
             arc = top + '/www/essensplaner/' + name
-            if name == 'sw.js' and sw_version:
+            if version_to and name in ('sw.js', 'version.js') or extra and name == 'app.js':
+                data = open(full, encoding='utf-8').read().replace("'" + version + "'", "'" + (version_to or version) + "'")
+                raw = (data + (extra or '') if name == 'app.js' else data).encode('utf-8')
+                info = tarfile.TarInfo(arc); info.size = len(raw)
+                tf.addfile(info, io.BytesIO(raw))
+            elif name == 'sw.js' and sw_version:
                 data = open(full, encoding='utf-8').read()
                 data = data.replace("const CACHE_VERSION = '", "const CACHE_VERSION = '" + sw_version + "-x", 1)
                 raw = data.encode('utf-8')
@@ -58,11 +63,22 @@ with tempfile.TemporaryDirectory() as tmp:
     ok('Arbeitsordner aufgeräumt', not os.path.exists(os.path.join(tmp, 'work')))
     ok('Noch keine Sicherung', not os.path.exists(backup))
 
-    open(os.path.join(target, 'alt.txt'), 'w').write('vorige Version')
     r = run(tmp, good)
+    ok('Zweiter Lauf: schon installiert, keine Sicherung', r.returncode == 0 and 'schon installiert' in r.stdout and not os.path.exists(backup), r.stdout + r.stderr)
+
+    open(os.path.join(target, 'alt.txt'), 'w').write('vorige Version')
+    neu = os.path.join(tmp, 'neu.tar.gz'); make_tarball(neu, version_to='99.0.0')
+    r = run(tmp, neu)
     ok('Update läuft durch', r.returncode == 0, r.stdout + r.stderr)
     ok('Vorige Version als Sicherung', os.path.exists(os.path.join(backup, 'alt.txt')))
     ok('Neue Version ohne Altlasten', not os.path.exists(os.path.join(target, 'alt.txt')))
+
+    vb = lambda d: open(os.path.join(d, 'version.js'), encoding='utf-8').read().split("'")[1]
+    r = run(tmp, neu)
+    ok('Gleiche Version noch einmal: Sicherung bleibt die vorige', r.returncode == 0 and vb(backup) == version and os.path.exists(os.path.join(backup, 'alt.txt')), vb(backup))
+    fix = os.path.join(tmp, 'fix.tar.gz'); make_tarball(fix, version_to='99.0.0', extra='// anders')
+    r = run(tmp, fix)
+    ok('Gleiche Nummer, anderer Inhalt: installiert, Sicherung bleibt', 'installiert' in r.stdout and 'schon' not in r.stdout and vb(backup) == version and open(os.path.join(target, 'app.js'), encoding='utf-8').read().endswith('// anders'), r.stdout + r.stderr)
 
     open(os.path.join(target, 'marker.txt'), 'w').write('installiert')
     r = run(tmp, bad)

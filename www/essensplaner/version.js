@@ -1,2 +1,2 @@
 // Muss mit CACHE_VERSION in sw.js übereinstimmen.
-window.APP_VERSION = '1.15.2';
+window.APP_VERSION = '1.15.3';

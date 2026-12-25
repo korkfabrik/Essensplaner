@@ -103,4 +103,4 @@ Ist das Repository privat, braucht das Skript einen Token mit Leserecht: GitHub 
 
 ## Zurück zur vorigen Version
 
-Die vorige Version liegt nach jedem Update unter `/config/essensplaner_backup`. Zurück: Ordner `/config/www/essensplaner` löschen und `/config/essensplaner_backup` dorthin umbenennen. Am Handy danach in der App unter Einstellungen "Cache leeren" tippen.
+Die vorige Version liegt nach jedem Update unter `/config/essensplaner_backup`. Läuft das Skript noch einmal, ohne dass es etwas Neues gibt, meldet es "ist schon installiert" und lässt die Sicherung in Ruhe. Zurück: Ordner `/config/www/essensplaner` löschen und `/config/essensplaner_backup` dorthin umbenennen. Am Handy danach in der App unter Einstellungen "Cache leeren" tippen.

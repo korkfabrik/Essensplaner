@@ -39,12 +39,25 @@ APPV=$(sed -n "s/.*APP_VERSION = '\([^']*\)'.*/\1/p" "$APP/version.js")
 # Gleiche Prüfung wie scripts/build_zip.sh: sonst bleibt das Handy auf dem alten Cache
 [ -n "$VERSION" ] && [ "$VERSION" = "$APPV" ] || { rm -rf "$WORK"; echo "Version passt nicht: version.js=$APPV sw.js=$VERSION. Nichts geändert."; exit 1; }
 
+# Nichts Neues (z. B. Commit nur an der Doku oder Knopf zweimal gedrückt): App und Sicherung bleiben, wie sie sind
+if [ -d "$TARGET" ] && diff -r "$APP" "$TARGET" >/dev/null 2>&1; then
+  rm -rf "$WORK"
+  echo "Essensplaner $VERSION ist schon installiert"
+  exit 0
+fi
+INSTALLED=$(sed -n "s/^const CACHE_VERSION = '\([^']*\)'.*/\1/p" "$TARGET/sw.js" 2>/dev/null || true)
+
 # Erst komplett daneben kopieren, dann austauschen: die App ist nie halb aktualisiert
 mkdir -p "$(dirname "$TARGET")"
 rm -rf "$TARGET.new"
 cp -r "$APP" "$TARGET.new"
-rm -rf "$BACKUP"
-[ -d "$TARGET" ] && mv "$TARGET" "$BACKUP"
+# Die Sicherung hält immer eine andere Version als die installierte. Gleiche Nummer: vorhandene Sicherung behalten.
+if [ "$INSTALLED" = "$VERSION" ] && [ -d "$BACKUP" ]; then
+  rm -rf "$TARGET"
+else
+  rm -rf "$BACKUP"
+  [ ! -d "$TARGET" ] || mv "$TARGET" "$BACKUP"
+fi
 mv "$TARGET.new" "$TARGET"
 rm -rf "$WORK"
 echo "Essensplaner $VERSION installiert"
