@@ -280,7 +280,8 @@
       saveAuth();
     } catch (e) { toast('Anmeldung fehlgeschlagen: ' + e.message, true); }
   }
-  function clearLogin() {
+  /* keepQueue: Anmeldung abgelaufen, wartende Änderungen gehen nach dem nächsten Anmelden raus */
+  function clearLogin(keepQueue) {
     S.auth = null;
     saveAuth();
     ha.disconnect();
@@ -289,7 +290,9 @@
     S.conn = 'unconfigured';
     S.fromSnap = false;
     if (pending) { clearTimeout(pending.timer); pending = null; }
-    queue = []; saveQueue();
+    clearTimeout(retryT);
+    if (!keepQueue) { queue = []; saveQueue(); }
+    if (S.sheet) S.sheet.under = null;
     clearSnapshot();
     closeSheet();
   }
@@ -546,90 +549,218 @@
   function shiftWindow(dir) { S.anchor = normalizeAnchor(addDays(windowStart(), dir * winLen())); }
 
   /* ---------- Offline-Warteschlange für den Plan (wie in der Merker-App) ----------
-     Änderungen am Plan ohne Verbindung werden als Auftrag gespeichert ({op, cal, uid?, event?, localUid?}),
-     über den Stand aus HA gelegt und der Reihe nach gesendet, sobald die Verbindung da ist.
-     Neue Einträge ohne Netz haben eine vorläufige ID (local-…). Ändern oder Löschen davon wird in den Auftrag eingerechnet. */
+     Änderungen ohne Verbindung werden als Auftrag gespeichert: { id, op, cal, uid?, event, set?, from?, localUid?, tried?, edited?, fails? }.
+     Sie liegen über dem Stand aus HA (overlayEvents) und gehen der Reihe nach raus (flushQueue).
+     - set: nur die geänderten Felder. Beim Senden kommen sie auf den frisch geladenen Termin, fremde Änderungen bleiben.
+     - localUid (local-…): Kennung neuer Einträge, steht als cid auch in der Beschreibung. Darüber erkennt die App,
+       ob ein Eintrag schon in HA angekommen ist, und findet zur vorläufigen die echte ID.
+     - Verworfen wird nur, was sich sicher nicht mehr senden lässt, und das wird gemeldet. */
   const Q_KEY = 'essensplaner_queue';
   const LOCAL = 'local-';
-  function loadQueue() {
-    try { const v = JSON.parse(localStorage.getItem(Q_KEY) || '[]'); return Array.isArray(v) ? v.filter((o) => o && o.op && o.cal) : []; }
-    catch (e) { return []; }
+  const RETRY_MS = 30000;
+  const MAX_FAILS = 10;
+  const newId = () => Date.now().toString(36) + Math.floor(Math.random() * 60466176).toString(36);
+  const isLocal = (uid) => String(uid || '').indexOf(LOCAL) === 0;
+  let queue = [];
+  let memOnly = false; // Speicher gesperrt: Warteschlange nur bis zum Neustart
+  let flushP = null;
+  let sendingId = '';
+  let retryT = null;
+  /* Vor jeder Änderung neu lesen: ein zweites Fenster kann die Warteschlange geändert haben */
+  function syncQueue() {
+    if (memOnly) return;
+    try {
+      const v = JSON.parse(localStorage.getItem(Q_KEY) || '[]');
+      queue = Array.isArray(v) ? v.filter((o) => o && o.op && o.cal) : [];
+      queue.forEach((o, i) => { if (!o.id) o.id = 'alt' + i + (o.localUid || o.uid || ''); });
+    } catch (e) { /* bisherigen Stand behalten */ }
   }
-  let queue = loadQueue();
-  let flushing = false;
+  syncQueue();
   function saveQueue() {
-    try { if (queue.length) localStorage.setItem(Q_KEY, JSON.stringify(queue)); else localStorage.removeItem(Q_KEY); } catch (e) { /* ohne Speicher bis zum Neustart */ }
+    try { if (queue.length) localStorage.setItem(Q_KEY, JSON.stringify(queue)); else localStorage.removeItem(Q_KEY); memOnly = false; } catch (e) { memOnly = true; }
   }
-  const myQueue = () => queue.filter((o) => o.cal === S.settings.calendar);
+  function cidOf(e) {
+    const d = e && e.description;
+    if (!d || String(d).indexOf('"cid"') < 0) return '';
+    try { return JSON.parse(d).cid || ''; } catch (err) { return ''; }
+  }
+  const isEv = (e, uid) => e.uid === uid || (isLocal(uid) && cidOf(e) === uid);
+  /* Eintrag suchen, auch wenn er inzwischen statt der vorläufigen die echte ID hat */
+  const evById = (uid) => S.events.find((e) => e.uid === uid) || (isLocal(uid) ? S.events.find((e) => e.meta.cid === uid) : undefined);
   function enqueueCal(op) {
-    if (op.uid && String(op.uid).indexOf(LOCAL) === 0) {
-      const add = queue.find((q) => q.op === 'create' && q.localUid === op.uid && !q.sending);
-      if (add) {
-        if (op.op === 'delete') queue = queue.filter((q) => q !== add);
-        else add.event = op.event;
-        return;
+    op.id = op.id || newId();
+    const add = isLocal(op.uid) ? queue.find((q) => q.op === 'create' && q.localUid === op.uid && q.id !== sendingId) : null;
+    if (add && op.op === 'update') { add.event = op.event; add.edited = true; return; }
+    if (add && op.op === 'delete') {
+      queue = queue.filter((q) => q !== add);
+      if (!add.tried) return; // war nie unterwegs, also auch nichts zu löschen
+    }
+    if (op.op !== 'create') {
+      const prev = queue.find((q) => q.op === 'update' && q.uid === op.uid && q.id !== sendingId);
+      if (prev) {
+        queue = queue.filter((q) => q !== prev);
+        op.from = prev.from || op.from;
+        if (op.op === 'update') op.set = prev.set && op.set ? Object.assign({}, prev.set, op.set) : null;
       }
     }
-    if (op.op === 'update' || op.op === 'delete') queue = queue.filter((q) => !(q.op === 'update' && q.uid === op.uid && !q.sending));
-    if (op.op === 'create') op.localUid = LOCAL + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36);
     queue.push(op);
   }
   const asRaw = (uid, ev) => ({ uid: uid, summary: ev.summary, start: { dateTime: ev.dtstart }, end: { dateTime: ev.dtend }, description: ev.description });
-  function overlayEvents(raw) {
-    return myQueue().reduce((list, o) => {
-      if (o.op === 'create') return list.some((e) => e.uid === o.localUid) ? list : list.concat([asRaw(o.localUid, o.event)]);
-      if (o.op === 'update') return list.map((e) => (e.uid === o.uid ? Object.assign({}, e, asRaw(o.uid, o.event)) : e));
-      if (o.op === 'delete') return list.filter((e) => e.uid !== o.uid);
-      return list;
-    }, raw.slice());
+  function makeEvent(date, slot, name, meta) {
+    const t = slotTimes(date, slotOf(slot));
+    return { summary: name, dtstart: localIso(t[0]), dtend: localIso(t[1]), description: JSON.stringify(meta) };
   }
-  function rebuildEvents() {
-    S.events = overlayEvents(S.rawEvents || []).map(parseEvent).filter((e) => e.date && !isPendingDel(e.uid));
+  /* Geänderte Felder auf den aktuellen Termin legen */
+  function mergeEvent(o, raw) {
+    const cur = o.set ? parseEvent(raw) : null;
+    if (!cur || !cur.date) return o.event;
+    const set = Object.assign({}, o.set);
+    const date = set.date || cur.date;
+    const slot = set.slot || cur.slot;
+    const name = set.name || cur.summary;
+    delete set.date; delete set.name;
+    return makeEvent(date, slot, name, Object.assign({}, cur.meta, set, { v: 1, slot: slot }));
   }
-  function calSend(o) {
-    if (o.op === 'create') return ha.request({ type: 'calendar/event/create', entity_id: o.cal, event: o.event });
-    if (o.op === 'update') return ha.request({ type: 'calendar/event/update', entity_id: o.cal, uid: o.uid, event: o.event });
-    return ha.request({ type: 'calendar/event/delete', entity_id: o.cal, uid: o.uid });
-  }
-  const NO_CONN = 'Keine Verbindung zu Home Assistant';
-  /* Schreiben in den Kalender: mit Verbindung und leerer Warteschlange direkt, sonst hinten anstellen */
-  async function calWrite(o) {
-    o.cal = S.settings.calendar;
-    if (S.conn === 'online' && !queue.length) {
-      try { await calSend(o); return; }
-      catch (e) { if (e.message !== NO_CONN) throw e; }
+  function applyOp(list, o) {
+    if (o.op === 'create') {
+      if (!list.some((e) => isEv(e, o.localUid))) return list.concat([asRaw(o.localUid, o.event)]);
+      return o.edited ? list.map((e) => (isEv(e, o.localUid) ? Object.assign({}, e, asRaw(e.uid, o.event)) : e)) : list;
     }
+    if (o.op === 'update') return list.map((e) => (isEv(e, o.uid) ? Object.assign({}, e, asRaw(e.uid, mergeEvent(o, e))) : e));
+    return list.filter((e) => !isEv(e, o.uid));
+  }
+  const overlayEvents = (raw) => queue.filter((o) => o.cal === S.settings.calendar).reduce(applyOp, raw.slice());
+  function rebuildEvents() {
+    S.events = overlayEvents(S.rawEvents || []).map(parseEvent).filter((e) => e.date && !isPendingDel(e.uid) && !isPendingDel(e.meta.cid));
+  }
+  /* uid: echte ID in HA */
+  function calSend(op, cal, uid, event) {
+    const msg = { type: 'calendar/event/' + op, entity_id: cal };
+    if (op !== 'create') msg.uid = uid;
+    if (op !== 'delete') msg.event = event;
+    return ha.request(msg, 10000);
+  }
+  /* Gesendetes sofort in den gemerkten Stand übernehmen, falls das Neuladen danach scheitert */
+  function markSent(o) {
+    if (o.cal === S.settings.calendar) { S.rawEvents = applyOp(S.rawEvents || [], o); saveSnapshot(); }
+  }
+  /* Schreiben in den Kalender: mit Verbindung und leerer Warteschlange direkt, sonst hinten anstellen.
+     noQueue: nur mit Verbindung, für Aktionen, die auch die Ablage ändern. */
+  async function calWrite(o) {
+    const noQueue = o.noQueue;
+    delete o.noQueue;
+    o.cal = S.settings.calendar;
+    if (o.op === 'create') {
+      o.localUid = LOCAL + newId();
+      o.event.description = JSON.stringify(Object.assign(JSON.parse(o.event.description), { cid: o.localUid }));
+    }
+    syncQueue();
+    if (noQueue && queue.length) await flushQueue();
+    if (S.conn === 'online' && (noQueue || !queue.length)) {
+      const cur = o.op === 'create' ? null : (S.rawEvents || []).find((e) => isEv(e, o.uid));
+      const uid = cur ? cur.uid : o.uid;
+      if (!isLocal(uid)) {
+        try { await calSend(o.op, o.cal, uid, o.event); markSent(o); return; }
+        catch (e) {
+          if (!e.conn || noQueue) throw e;
+          o.tried = true; // kann trotzdem angekommen sein, flushQueue prüft das
+          ha.ensure();
+        }
+      }
+    }
+    if (noQueue) throw new Error('Keine Verbindung zu Home Assistant');
+    syncQueue();
     enqueueCal(o);
     saveQueue();
     rebuildEvents();
+    renderBanner();
     if (S.conn === 'online') flushQueue();
-    else renderBanner();
   }
-  async function flushQueue() {
-    if (flushing || !queue.length || S.conn !== 'online') return;
-    flushing = true;
-    let sent = 0, failed = 0;
-    try {
-      while (queue.length && S.conn === 'online') {
-        const o = queue[0];
-        if (o.cal !== S.settings.calendar) { queue.shift(); saveQueue(); continue; }
-        o.sending = true;
-        try { await calSend(o); sent++; queue.shift(); }
-        catch (e) {
-          o.sending = false;
-          if (S.conn !== 'online' || /Verbindung|Zeitüberschreitung/.test(e.message)) break;
-          queue.shift(); failed++;
-        }
-        saveQueue();
+  /* Immer nur ein Durchlauf, auch über mehrere Fenster hinweg */
+  function flushQueue() {
+    if (!flushP) {
+      clearTimeout(retryT);
+      const go = () => doFlush().catch((e) => { console.error(e); });
+      flushP = (navigator.locks ? navigator.locks.request(Q_KEY, go) : go()).then(() => {
+        flushP = null;
+        renderBanner();
+        retryLater();
+      });
+    }
+    return flushP;
+  }
+  function retryLater() {
+    clearTimeout(retryT);
+    if (queue.length && S.conn === 'online') retryT = setTimeout(flushQueue, RETRY_MS);
+  }
+  const opDates = (o) => [o.from, o.event && o.event.dtstart.slice(0, 10)].filter(Boolean);
+  async function doFlush() {
+    const fresh = {};
+    const blocked = {};
+    let sent = 0;
+    let failed = 0;
+    const drop = (o) => { syncQueue(); queue = queue.filter((q) => q.id !== o.id); saveQueue(); };
+    while (S.conn === 'online') {
+      syncQueue();
+      const o = queue.find((q) => !blocked[q.cal]);
+      if (!o) break;
+      const key = o.op === 'create' ? o.localUid : o.uid;
+      // Aktuellen Kalender laden. Klappt das nicht (HA startet gerade), bleibt alles liegen.
+      let f = fresh[o.cal];
+      let target = f && f.list.find((e) => isEv(e, key));
+      const covered = f && opDates(o).every((d) => d >= f.start && d <= f.end);
+      if (!covered || (target ? isLocal(target.uid) : isLocal(o.uid) && !f.now)) {
+        try { f = fresh[o.cal] = await fetchCalendar(o.cal, queue.filter((q) => q.cal === o.cal).reduce((l, q) => l.concat(opDates(q)), [])); }
+        catch (e) { blocked[o.cal] = true; continue; }
+        target = f.list.find((e) => isEv(e, key));
       }
-    } finally { flushing = false; }
+      let op = o.op;
+      let event = o.event;
+      if (op === 'create' && target) {
+        // Schon angekommen (Bestätigung ging verloren): nur noch spätere Änderungen nachreichen
+        if (!o.edited) { markSent(o); drop(o); sent++; continue; }
+        op = 'update';
+      } else if (op !== 'create' && !target) {
+        // In HA inzwischen gelöscht
+        if (op === 'delete') sent++; else failed++;
+        drop(o);
+        continue;
+      } else if (op === 'update') event = mergeEvent(o, target);
+      sendingId = o.id;
+      const live = queue.find((q) => q.id === o.id);
+      if (live && !live.tried) { live.tried = true; saveQueue(); }
+      try {
+        await calSend(op, o.cal, target && target.uid, event);
+        markSent(o);
+        f.list = applyOp(f.list, o);
+        f.now = false;
+        drop(o);
+        sent++;
+      } catch (e) {
+        if (e.conn || S.conn !== 'online') { ha.ensure(); break; }
+        syncQueue();
+        const q = queue.find((x) => x.id === o.id);
+        if (q && e.code === 'failed') q.fails = (q.fails || 0) + 1;
+        saveQueue();
+        if (e.code === 'invalid_format' || (q && q.fails >= MAX_FAILS)) { drop(o); failed++; }
+        else blocked[o.cal] = true;
+      } finally { sendingId = ''; }
+    }
     if (sent || failed) {
-      try { await loadEvents(); } catch (e) { rebuildEvents(); }
+      await refreshEvents();
       softRender();
-      if (failed) toast(sent + ' übertragen, ' + failed + (failed === 1 ? ' Änderung ging' : ' Änderungen gingen') + ' nicht (Eintrag in HA geändert oder gelöscht)', true);
+      if (failed) toast((sent ? sent + ' übertragen, ' : '') + failed + (failed === 1 ? ' Änderung ging' : ' Änderungen gingen') + ' nicht (Eintrag in HA inzwischen gelöscht oder abgelehnt)', true);
       else toast(sent === 1 ? '1 Änderung übertragen' : sent + ' Änderungen übertragen');
     }
   }
+  window.addEventListener('storage', (e) => {
+    if (e.key !== Q_KEY || !S.auth) return;
+    syncQueue();
+    rebuildEvents();
+    if (!S.sheet) softRender();
+    renderBanner();
+  });
+  const waitText = () => queue.length + (queue.length === 1 ? ' Änderung wartet' : ' Änderungen warten');
   /* Plan ändern geht auch offline, sobald ein Stand da ist */
   function needPlan() {
     if (!S.eventsLoaded) { toast('Der Plan ist noch nicht geladen.', true); return false; }
@@ -637,22 +768,32 @@
   }
 
   /* ---------- Laden ---------- */
-  async function loadEvents() {
-    if (!S.settings.calendar) return;
-    if (S.conn !== 'online') { rebuildEvents(); return; }
+  /* Termine eines Kalenders: heute -365 bis +60 Tage, das sichtbare Fenster und bei Bedarf weitere Tage */
+  async function fetchCalendar(cal, days) {
     const today = new Date();
     const ws = windowStart();
-    const start = new Date(Math.min(addDays(today, -365).getTime(), addDays(ws, -7).getTime()));
-    const end = new Date(Math.max(addDays(today, 60).getTime(), addDays(ws, 14).getTime()));
+    const t = (days || []).map((d) => parseYmd(d).getTime()).filter((x) => !isNaN(x));
+    const start = new Date(Math.min.apply(null, [addDays(today, -365).getTime(), addDays(ws, -7).getTime()].concat(t.map((x) => x - 864e5))));
+    const end = new Date(Math.max.apply(null, [addDays(today, 60).getTime(), addDays(ws, 14).getTime()].concat(t.map((x) => x + 2 * 864e5))));
     const q = '?start=' + encodeURIComponent(start.toISOString()) + '&end=' + encodeURIComponent(end.toISOString());
-    const list = await ha.rest('/api/calendars/' + encodeURIComponent(S.settings.calendar) + q);
-    S.rawEvents = Array.isArray(list) ? list : [];
+    const list = await ha.rest('/api/calendars/' + encodeURIComponent(cal) + q);
+    return { list: Array.isArray(list) ? list : [], start: ymd(start), end: ymd(end), now: true };
+  }
+  async function loadEvents() {
+    const cal = S.settings.calendar;
+    if (!cal) return;
+    if (S.conn !== 'online') { rebuildEvents(); return; }
+    const f = await fetchCalendar(cal);
+    if (cal !== S.settings.calendar) return;
+    S.rawEvents = f.list;
     rebuildEvents();
-    S.range = { start: ymd(start), end: ymd(end) };
+    S.range = { start: f.start, end: f.end };
     S.eventsLoaded = true;
     S.fromSnap = false;
     saveSnapshot();
   }
+  /* Nach dem Schreiben: scheitert nur das Neuladen, gilt der gemerkte Stand samt gesendeter Änderung */
+  const refreshEvents = () => loadEvents().catch(() => rebuildEvents());
   async function ensureRange() {
     const ws = ymd(addDays(windowStart(), -7));
     const we = ymd(addDays(windowStart(), 14));
@@ -706,6 +847,7 @@
       SET.checkOnStart();
     } catch (e) {
       toast(e.message, true);
+      retryLater();
     }
     softRender();
   }
@@ -764,14 +906,31 @@
   /* Rückfrage als Fenster, liefert true bei Bestätigung. Schließen auf anderem Weg zählt als Nein. */
   function confirmSheet(o) {
     return new Promise((resolve) => {
-      S.sheet = { type: 'confirm', done: resolve };
+      // keep: das offene Fenster (z. B. ein Formular) bleibt samt Eingaben erhalten und kommt nach der Antwort zurück
+      const sh = $('#sheet');
+      const under = o.keep && !sh.hidden ? { nodes: Array.from(sh.childNodes), sheet: S.sheet, top: ($('.sheet-b', sh) || {}).scrollTop || 0 } : null;
+      S.sheet = { type: 'confirm', done: resolve, under: under };
       showSheet(o.title,
         (o.hint ? '<p class="set-note" style="margin:0 4px">' + esc(o.hint) + '</p>' : '') +
         '<div class="menu-group" style="margin:0"><button class="menu-row press is-danger" type="button" data-a="confirmyes"><span class="menu-text"><span class="menu-title">' + esc(o.label) + '</span></span></button></div>' +
         '<button class="btn wide" type="button" data-a="confirmno">Abbrechen</button>');
     });
   }
+  function restoreUnder(fromPop, answer) {
+    const c = S.sheet;
+    if (!c || c.type !== 'confirm' || !c.under) return false;
+    const sh = $('#sheet');
+    sh.replaceChildren.apply(sh, c.under.nodes);
+    const body = $('.sheet-b', sh);
+    if (body) body.scrollTop = c.under.top;
+    S.sheet = c.under.sheet;
+    // Zurück-Geste hat den Verlaufseintrag verbraucht: für das Formular einen neuen anlegen
+    if (fromPop) { try { history.pushState({ epSheet: true }, ''); sheetHist = true; } catch (e) { sheetHist = false; } }
+    if (c.done) c.done(answer);
+    return true;
+  }
   function closeSheet(fromPop) {
+    if (restoreUnder(fromPop, false)) return;
     const sh = $('#sheet');
     if (S.sheet && S.sheet.type === 'confirm' && S.sheet.done) { const d = S.sheet.done; S.sheet.done = null; d(false); }
     const wasOpen = !sh.hidden;
@@ -790,10 +949,10 @@
       const stand = S.fromSnap && S.snapT ? ' Stand: ' + standText(S.snapT) + '.' : '';
       if (S.conn === 'connecting') msg = 'Verbinde mit Home Assistant …' + stand;
       else if (S.conn === 'offline') {
-        const n = myQueue().length;
-        msg = 'Keine Verbindung zu Home Assistant.' + stand + (n ? ' ' + n + (n === 1 ? ' Änderung wartet.' : ' Änderungen warten.') : '') + ' Den Plan kannst du weiter ändern.';
+        msg = 'Keine Verbindung zu Home Assistant.' + stand + (queue.length ? ' ' + waitText() + '.' : '') + ' Den Plan kannst du weiter ändern.';
         err = true;
       }
+      else if (S.conn === 'online' && queue.length && !flushP) msg = waitText() + ' auf Home Assistant.';
       else if (S.conn === 'auth_error') { msg = 'Anmeldung abgelaufen. Bitte neu anmelden.'; err = true; }
     }
     b.hidden = !msg;
@@ -1055,7 +1214,7 @@
     let n = 0;
     const total = g.evUids.length + g.ablIds.length;
     for (const id of g.evUids) {
-      const ev = S.events.find((e) => e.uid === id);
+      const ev = evById(id);
       if (!ev) continue;
       if (total > 4) toast('Verknüpfe ' + (n + 1) + ' von ' + total + ' …');
       await updateEntry(ev, { gericht_uid: r.uid, name: r.name });
@@ -1181,9 +1340,8 @@
 
   /* ---------- Termine schreiben ---------- */
   async function writeEvent(o) {
-    const t = slotTimes(o.date, slotOf(o.slot));
-    const event = { summary: o.name, dtstart: localIso(t[0]), dtend: localIso(t[1]), description: JSON.stringify(o.meta) };
-    await calWrite(o.uid ? { op: 'update', uid: o.uid, event: event } : { op: 'create', event: event });
+    const event = makeEvent(o.date, o.slot, o.name, o.meta);
+    await calWrite(o.uid ? { op: 'update', uid: o.uid, event: event, set: o.set || null, from: o.from || '', noQueue: o.noQueue } : { op: 'create', event: event, noQueue: o.noQueue });
   }
   async function writeRecipe(o) {
     const desc = JSON.stringify(o.raw);
@@ -1219,8 +1377,8 @@
     const meta = { v: 1, gericht_uid: o.gericht_uid || null, slot: o.slot, status: o.status || 'geplant', portionen: o.portionen || S.config.standard_portionen, notiz: o.notiz || '' };
     if (o.eingekauft) meta.eingekauft = true;
     if (o.reste) meta.reste = true;
-    await writeEvent({ date: o.date, slot: o.slot, name: o.name, meta: meta });
-    await loadEvents();
+    await writeEvent({ date: o.date, slot: o.slot, name: o.name, meta: meta, noQueue: o.noQueue });
+    await refreshEvents();
     render();
     return true;
   }
@@ -1234,7 +1392,15 @@
       notiz: ch.notiz !== undefined ? ch.notiz : ev.notiz,
       eingekauft: ch.eingekauft !== undefined ? !!ch.eingekauft : !!ev.eingekauft
     });
-    await writeEvent({ uid: ev.uid, date: date, slot: slot, name: ch.name || entryName(ev), meta: meta });
+    // Nur was sich gegenüber dem gespeicherten Termin wirklich ändert. Verglichen wird mit ev.meta,
+    // weil die Knöpfe ev.status und ev.eingekauft für die Anzeige schon vorher umstellen.
+    const was = { status: ev.meta.status === 'gekocht' ? 'gekocht' : 'geplant', eingekauft: !!ev.meta.eingekauft, portionen: +ev.meta.portionen || 0, notiz: ev.meta.notiz || '', gericht_uid: ev.meta.gericht_uid || null };
+    const set = {};
+    Object.keys(was).forEach((k) => { if (ch[k] !== undefined && ch[k] !== was[k]) set[k] = ch[k]; });
+    if (date !== ev.date) set.date = date;
+    if (slot !== ev.slot) set.slot = slot;
+    if (ch.name && ch.name !== ev.summary) set.name = ch.name;
+    await writeEvent({ uid: ev.uid, date: date, slot: slot, name: ch.name || entryName(ev), meta: meta, set: set, from: ev.date });
   }
   async function swipeCook(uid) {
     if (S.busy) return;
@@ -1246,9 +1412,9 @@
     await scheduleDelete({
       uid: ev.uid,
       label: '„' + entryName(ev) + '“',
-      run: () => calWrite({ op: 'delete', uid: ev.uid }),
+      run: () => calWrite({ op: 'delete', uid: ev.uid, from: ev.date }),
       refresh: () => loadEvents(),
-      restore: () => { if (!S.events.some((e) => e.uid === ev.uid)) S.events.push(ev); }
+      restore: () => rebuildEvents()
     });
     S.events = S.events.filter((e) => e.uid !== ev.uid);
     softRender();
@@ -1260,17 +1426,17 @@
     const old = { date: ev.date, slot: ev.slot };
     const dt = parseYmd(date);
     await updateEntry(ev, { date: date, slot: slot });
-    await loadEvents();
+    await refreshEvents();
     closeSheet();
     render();
     const multi = activeSlots().length > 1;
     toast('Verschoben auf ' + dayLabel(date) + ', ' + dt.getDate() + '. ' + MON_S[dt.getMonth()] + (multi ? ', ' + slotOf(slot).label : ''), {
       action: 'Rückgängig',
       onAction: () => run(async () => {
-        const e2 = S.events.find((x) => x.uid === ev.uid);
+        const e2 = evById(ev.uid);
         if (!e2 || !needPlan()) return;
         await updateEntry(e2, old);
-        await loadEvents();
+        await refreshEvents();
         render();
       })
     });
@@ -1282,7 +1448,7 @@
   }
 
   function openMove(uid) {
-    const ev = S.events.find((e) => e.uid === uid);
+    const ev = evById(uid);
     if (!ev) return;
     S.sheet = { type: 'move', uid: uid };
     const slots = activeSlots();
@@ -1316,14 +1482,14 @@
   }
 
   async function toggleBought(uid) {
-    const ev = S.events.find((e) => e.uid === uid);
+    const ev = evById(uid);
     if (!ev || !needPlan()) return;
     const next = !ev.eingekauft;
     ev.eingekauft = next;
     render();
     try {
       await updateEntry(ev, { eingekauft: next });
-      await loadEvents();
+      await refreshEvents();
       render();
       toast(next ? 'Als eingekauft markiert' : 'Nicht mehr als eingekauft markiert');
     } catch (e) {
@@ -1333,7 +1499,7 @@
     }
   }
   async function toggleCooked(uid) {
-    const ev = S.events.find((e) => e.uid === uid);
+    const ev = evById(uid);
     if (!ev || !needPlan()) return;
     const prev = ev.status;
     const next = prev === 'gekocht' ? 'geplant' : 'gekocht';
@@ -1341,7 +1507,7 @@
     render();
     try {
       await updateEntry(ev, { status: next });
-      await loadEvents();
+      await refreshEvents();
       render();
       if (next === 'gekocht' && !ev.reste) { showRating(recipeById(ev.gericht_uid), ev); return; }
       toast(next === 'gekocht' ? 'Als gekocht markiert' : 'Wieder auf geplant gesetzt', {
@@ -1351,7 +1517,7 @@
     } catch (e) {
       ev.status = prev;
       toast(e.message, true);
-      try { await loadEvents(); } catch (e2) { /* ignorieren */ }
+      try { await refreshEvents(); } catch (e2) { /* ignorieren */ }
       render();
     }
   }
@@ -1509,7 +1675,7 @@
   }
   async function planLeftovers(uid, date, slot) {
     hideRating();
-    const ev = S.events.find((e) => e.uid === uid);
+    const ev = evById(uid);
     if (!ev || !date || !slot || !needPlan()) return;
     const ok = await createEntry({ date: date, slot: slot, name: entryName(ev), gericht_uid: ev.gericht_uid, portionen: ev.portionen, status: 'geplant', eingekauft: true, reste: true });
     if (!ok) return;
@@ -1520,7 +1686,7 @@
   }
   function openRestPick(uid) {
     hideRating();
-    const ev = S.events.find((e) => e.uid === uid);
+    const ev = evById(uid);
     if (!ev || !needPlan()) return;
     S.sheet = { type: 'restpick', uid: uid };
     const def = restDefault(ev);
@@ -1568,7 +1734,7 @@
   async function ablageAssign(id, date, slot) {
     const a = ablage().find((x) => x.id === id);
     if (!a || !needOnline() || !date) return;
-    const ok = await createEntry({ date: date, slot: slot, name: ablageName(a), gericht_uid: a.gericht_uid, portionen: a.portionen, status: 'geplant', eingekauft: a.eingekauft, notiz: a.notiz });
+    const ok = await createEntry({ date: date, slot: slot, name: ablageName(a), gericht_uid: a.gericht_uid, portionen: a.portionen, status: 'geplant', eingekauft: a.eingekauft, notiz: a.notiz, noQueue: true });
     if (!ok) return;
     await ablageRemove(id);
     closeSheet();
@@ -1749,7 +1915,7 @@
       for (const p of plan) {
         const meta = { v: 1, gericht_uid: p.gericht_uid || null, slot: sh.slot, status: 'geplant', portionen: (p.a && p.a.portionen) || S.config.standard_portionen, notiz: (p.a && p.a.notiz) || '', auto: runId };
         if (p.ablageId && p.a.eingekauft) meta.eingekauft = true;
-        await writeEvent({ date: p.date, slot: sh.slot, name: p.name, meta: meta });
+        await writeEvent({ date: p.date, slot: sh.slot, name: p.name, meta: meta, noQueue: true });
         n++;
       }
     } catch (e) {
@@ -1772,7 +1938,7 @@
   async function undoFill(runId, plan) {
     if (!needOnline()) return;
     const mine = S.events.filter((e) => e.meta && e.meta.auto === runId);
-    for (const e of mine) await ha.request({ type: 'calendar/event/delete', entity_id: S.settings.calendar, uid: e.uid });
+    for (const e of mine) await calWrite({ op: 'delete', uid: e.uid, from: e.date, noQueue: true });
     const back = plan.filter((p) => p.ablageId).map((p) => p.a);
     if (back.length) await patchConfig((c) => { if (!Array.isArray(c.ablage)) c.ablage = []; back.forEach((a) => { if (!c.ablage.some((x) => x.id === a.id)) c.ablage.push(a); }); }, true);
     await loadEvents();
@@ -1825,7 +1991,7 @@
 
   /* ---------- Sheet: Eintrag bearbeiten ---------- */
   function openEntry(uid) {
-    const ev = S.events.find((e) => e.uid === uid);
+    const ev = evById(uid);
     if (!ev) return;
     S.sheet = { type: 'entry', uid: uid };
     const r = recipeById(ev.gericht_uid);
@@ -1928,7 +2094,7 @@
     const dup = S.recipes.find((r) => lc(r.name) === lc(name) && r.uid !== sh.uid);
     if (dup && !sh.uid && sh.linkKey) {
       // Gibt es das Gericht schon (z. B. nach einem Abbruch), wird stattdessen damit verknüpft
-      const yes = await confirmSheet({ title: '„' + dup.name + '“ gibt es schon', hint: 'Die freien Einträge mit diesem Gericht verknüpfen, statt ein neues anzulegen?', label: 'Verknüpfen' });
+      const yes = await confirmSheet({ title: '„' + dup.name + '“ gibt es schon', hint: 'Die freien Einträge mit diesem Gericht verknüpfen, statt ein neues anzulegen?', label: 'Verknüpfen', keep: true });
       if (!yes) return;
       const n = await linkGroup(sh.linkKey, dup);
       closeSheet(); render();
@@ -1958,7 +2124,7 @@
     if (sh.uid) {
       const cur = recipeById(sh.uid);
       if (cur && cur.desc !== sh.baseDesc) {
-        const yes = await confirmSheet({ title: 'Rezept wurde inzwischen geändert', hint: 'Jemand hat dieses Rezept in der Zwischenzeit geändert. Mit deinem Stand überschreiben?', label: 'Überschreiben' });
+        const yes = await confirmSheet({ title: 'Rezept wurde inzwischen geändert', hint: 'Jemand hat dieses Rezept in der Zwischenzeit geändert. Mit deinem Stand überschreiben?', label: 'Überschreiben', keep: true });
         if (!yes) return;
       }
     }
@@ -2284,12 +2450,12 @@
       toast(ablageName(a) + ' aus der Ablage entfernt', { action: 'Rückgängig', onAction: () => run(async () => { await ablageAdd(a); render(); }) });
     }),
     moveablage: (el) => run(async () => {
-      const ev = S.events.find((e) => e.uid === el.dataset.uid);
+      const ev = evById(el.dataset.uid);
       if (!ev || !needOnline()) return;
       // Erst in die Ablage legen, dann den Termin löschen (so geht bei einem Fehler nichts verloren)
       const done = await ablageAdd({ name: entryName(ev), gericht_uid: ev.gericht_uid, portionen: ev.portionen, eingekauft: !!ev.eingekauft, notiz: ev.notiz });
       if (done === false) return;
-      await ha.request({ type: 'calendar/event/delete', entity_id: S.settings.calendar, uid: ev.uid });
+      await calWrite({ op: 'delete', uid: ev.uid, from: ev.date, noQueue: true });
       await loadEvents();
       closeSheet();
       render();
@@ -2299,20 +2465,20 @@
     rate: (el) => rateRecipe(el.dataset.uid, +el.dataset.n),
     rateundo: (el) => { hideRating(); return toggleCooked(el.dataset.uid); },
     ratehide: () => hideRating(),
-    restplan: (el) => { const ev = S.events.find((e) => e.uid === el.dataset.uid); const d = restDefault(ev); return planLeftovers(el.dataset.uid, d.date, d.slot); },
+    restplan: (el) => { const ev = evById(el.dataset.uid); const d = restDefault(ev); return planLeftovers(el.dataset.uid, d.date, d.slot); },
     restpick: (el) => openRestPick(el.dataset.uid),
     restto: (el) => planLeftovers(el.dataset.uid, el.dataset.d, el.dataset.slot),
     buy: (el) => toggleBought(el.dataset.uid),
     entry: (el) => openEntry(el.dataset.uid),
     entrytorecipe: (el) => {
-      const ev = S.events.find((e) => e.uid === el.dataset.uid);
+      const ev = evById(el.dataset.uid);
       if (!ev || !needOnline()) return;
       openFreeGroup(lc(String(ev.summary || '').trim()));
     },
     entrycook: (el) => { closeSheet(); return toggleCooked(el.dataset.uid); },
     entrysave: (el) => run(async () => {
       if (!needPlan()) return;
-      const ev = S.events.find((e) => e.uid === el.dataset.uid);
+      const ev = evById(el.dataset.uid);
       if (!ev) return;
       const date = $('#e_date').value;
       if (!date) { toast('Bitte ein Datum wählen', true); return; }
@@ -2320,21 +2486,21 @@
       const name = nameEl ? nameEl.value.trim() : undefined;
       if (nameEl && !name) { toast('Bitte einen Namen eingeben', true); return; }
       await updateEntry(ev, { name: name, date: date, slot: $('#e_slot').value, portionen: portionsValue('ep') == null ? ev.portionen : portionsValue('ep'), notiz: $('#e_note').value.trim() });
-      await loadEvents();
+      await refreshEvents();
       closeSheet();
       render();
       toast('Gespeichert');
     }),
     entrydel: (el) => run(async () => {
       if (!needPlan()) return;
-      const ev = S.events.find((e) => e.uid === el.dataset.uid);
+      const ev = evById(el.dataset.uid);
       if (!ev) return;
       closeSheet();
       await removeEntry(ev);
     }),
-    moveto: (el) => run(async () => { const ev = S.events.find((e) => e.uid === el.dataset.uid); if (ev) await moveEntryTo(ev, el.dataset.d, el.dataset.slot); }),
+    moveto: (el) => run(async () => { const ev = evById(el.dataset.uid); if (ev) await moveEntryTo(ev, el.dataset.d, el.dataset.slot); }),
     moveother: (el) => run(async () => {
-      const ev = S.events.find((e) => e.uid === el.dataset.uid);
+      const ev = evById(el.dataset.uid);
       const d = ($('#mv_date') || {}).value;
       if (!d) { toast('Bitte ein Datum wählen', true); return; }
       if (ev) await moveEntryTo(ev, d, ($('#mv_slot') || {}).value);
@@ -2456,10 +2622,10 @@
     login: () => login(),
     hardreload: () => run(hardReload),
     logout: () => run(async () => {
-      const ok = await confirmSheet({ title: 'Wirklich abmelden?', hint: 'Die gespeicherten Daten auf diesem Gerät werden gelöscht.', label: 'Abmelden' });
+      const ok = await confirmSheet({ title: 'Wirklich abmelden?', hint: 'Die gespeicherten Daten auf diesem Gerät werden gelöscht.' + (queue.length ? ' Achtung: ' + waitText() + ' noch auf die Übertragung und ' + (queue.length === 1 ? 'geht' : 'gehen') + ' dabei verloren.' : ''), label: 'Abmelden' });
       if (ok) await logout();
     }),
-    confirmyes: () => { const d = S.sheet && S.sheet.done; if (S.sheet) S.sheet.done = null; closeSheet(); if (d) d(true); },
+    confirmyes: () => { if (restoreUnder(false, true)) return; const d = S.sheet && S.sheet.done; if (S.sheet) S.sheet.done = null; closeSheet(); if (d) d(true); },
     confirmno: () => closeSheet(),
     closesheet: () => closeSheet()
   };
@@ -2538,7 +2704,7 @@
     onRight: (uid) => swipeCook(uid),
     onLeftHalf: (uid) => { if (needPlan()) openMove(uid); },
     onLeftFull: (uid) => {
-      const ev = S.events.find((e) => e.uid === uid);
+      const ev = evById(uid);
       if (!ev) return;
       if (!needPlan()) { render(); return; }
       return removeEntry(ev);
@@ -2562,7 +2728,7 @@
     S.conn = st;
     renderBanner();
     if (st === 'online') bootData();
-    else if (st === 'auth_error') { clearLogin(); render(); toast('Anmeldung abgelaufen. Bitte neu anmelden.', true); }
+    else if (st === 'auth_error') { clearLogin(true); render(); toast('Anmeldung abgelaufen. Bitte neu anmelden.' + (queue.length ? ' Wartende Änderungen bleiben gespeichert.' : ''), true); }
     else softRender();
   });
 

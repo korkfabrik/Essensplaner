@@ -3,6 +3,9 @@
 (function (global) {
   'use strict';
 
+  /* Fehler der Verbindung (nicht von HA abgelehnt): conn = true, der Plan stellt solche Änderungen in die Warteschlange */
+  const connError = (msg) => { const e = new Error(msg); e.conn = true; return e; };
+
   class HAClient {
     constructor() {
       this.ws = null;
@@ -93,14 +96,14 @@
             if (!p) return;
             this.pending.delete(m.id);
             if (m.type === 'pong' || m.success) p.resolve(m.result);
-            else p.reject(new Error((m.error && m.error.message) || 'Unbekannter Fehler'));
+            else { const e = new Error((m.error && m.error.message) || 'Unbekannter Fehler'); e.code = (m.error && m.error.code) || ''; p.reject(e); }
           } else if (m.type === 'event') {
             this.subs.forEach((s) => { if (s.id === m.id) s.cb(m.event); });
           }
         };
         ws.onclose = () => {
           if (this.ws !== ws) return;
-          this.pending.forEach((p) => p.reject(new Error('Verbindung getrennt')));
+          this.pending.forEach((p) => p.reject(connError('Verbindung getrennt')));
           this.pending.clear();
           if (!this.manual) { this.setStatus('offline'); this._schedule(); }
           done(false);
@@ -124,7 +127,7 @@
       this.ws = null;
       this.readyPromise = null;
       if (ws) { try { ws.close(); } catch (e) { /* ignorieren */ } }
-      this.pending.forEach((p) => p.reject(new Error('Verbindung getrennt')));
+      this.pending.forEach((p) => p.reject(connError('Verbindung getrennt')));
       this.pending.clear();
       this.status = 'idle';
       this.authRetried = false;
@@ -148,13 +151,13 @@
     request(msg, timeout) {
       return new Promise((resolve, reject) => {
         if (!this.ws || this.ws.readyState !== 1 || this.status !== 'online') {
-          reject(new Error('Keine Verbindung zu Home Assistant'));
+          reject(connError('Keine Verbindung zu Home Assistant'));
           return;
         }
         const id = this.nextId++;
         const t = setTimeout(() => {
           this.pending.delete(id);
-          reject(new Error('Zeitüberschreitung bei der Anfrage'));
+          reject(connError('Zeitüberschreitung bei der Anfrage'));
         }, timeout || 20000);
         this.pending.set(id, {
           resolve: (r) => { clearTimeout(t); resolve(r); },

@@ -125,6 +125,22 @@ Aufbau wie in der Merker-App: oben eine Statuskarte (Verbindung, Home-Assistant-
 
 Neueste Version oben. Bei jeder Änderung einen neuen Abschnitt "### Version x.y.z" direkt unter dieser Zeile einfügen.
 
+### Version 1.15.2
+
+Offline und bei wackeliger Verbindung:
+
+- Wartende Änderungen bleiben erhalten, wenn Home Assistant gerade neu startet, die Anmeldung abläuft oder ein anderer Kalender eingestellt wird. Die App versucht es alle 30 Sekunden wieder und zeigt oben, wie viele Änderungen warten.
+- Bricht die Verbindung mitten im Antippen ab, wird die Änderung eingereiht statt abgelehnt.
+- Neue Einträge landen nicht mehr doppelt im Kalender, auch nicht mit zwei offenen Fenstern.
+- Hat jemand anderes denselben Eintrag inzwischen geändert, bleibt das erhalten. Übertragen wird nur, was du selbst geändert hast.
+- Ein offline angelegter und gleich gelöschter Eintrag taucht nicht wieder auf.
+- Übertragene Änderungen bleiben sichtbar, auch wenn das Neuladen danach scheitert.
+- Abmelden warnt, wenn noch Änderungen warten.
+
+Rezepte:
+
+- „Abbrechen“ bei der Rückfrage beim Speichern bringt dich zurück ins Formular, deine Eingaben bleiben.
+
 ### Version 1.15.1
 
 - Verschieben: Der Knopf „Ohne Tag (Ablage)“ sieht jetzt aus wie „+ Ablage“ im Wochenplan, gestrichelt in der Akzentfarbe.
