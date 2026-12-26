@@ -564,6 +564,7 @@
   let queue = [];
   let memOnly = false; // Speicher gesperrt: Warteschlange nur bis zum Neustart
   let flushP = null;
+  let flushAgain = false; // während eines Durchlaufs kam noch etwas dazu oder die Verbindung zurück
   let sendingId = '';
   let retryT = null;
   /* Vor jeder Änderung neu lesen: ein zweites Fenster kann die Warteschlange geändert haben */
@@ -678,16 +679,23 @@
   }
   /* Immer nur ein Durchlauf, auch über mehrere Fenster hinweg */
   function flushQueue() {
-    if (!flushP) {
+    if (flushP) flushAgain = true;
+    else {
       clearTimeout(retryT);
+      flushAgain = false;
       const go = () => doFlush().catch((e) => { console.error(e); });
       flushP = (navigator.locks ? navigator.locks.request(Q_KEY, go) : go()).then(() => {
         flushP = null;
         renderBanner();
+        if (flushAgain && queue.length && S.conn === 'online') return flushQueue();
         retryLater();
       });
     }
     return flushP;
+  }
+  /* Netz oder App wieder da, die Verbindung zu HA stand aber noch: Wartendes gleich senden */
+  function sendWaiting() {
+    if (queue.length && S.conn === 'online') flushQueue();
   }
   function retryLater() {
     clearTimeout(retryT);
@@ -2647,6 +2655,22 @@
 
   /* Schreibende Aktionen laufen nacheinander, ein Doppeltipp löst nichts doppelt aus. */
   const MUTATING = ['bksave', 'bkapply', 'rate', 'rateundo', 'restplan', 'restto', 'fillok', 'freelink', 'freeign', 'freeunign', 'cook', 'buy', 'pickablage', 'abto', 'abother', 'abdel', 'moveablage', 'entrycook', 'pickrecipe', 'pickfree', 'entrysave', 'entrydel', 'planok', 'saverecipe', 'delrecipe', 'shopsend', 'createent', 'cfgadd', 'cfgdel', 'moveto', 'moveother', 'impapply'];
+  /* Tasche und Kochmütze an einem anderen Eintrag: der Tipp wartet, bis die laufende Aktion fertig ist */
+  const WAITING = ['buy', 'cook'];
+  let waiting = [];
+  let busyKey = '';
+  function runAction(key, fn, el, e) {
+    S.busy = true;
+    busyKey = key;
+    el.disabled = true;
+    Promise.resolve().then(() => fn(el, e)).catch((err) => { console.error(err); toast((err && err.message) || 'Fehler', true); }).then(() => {
+      S.busy = false;
+      busyKey = '';
+      el.disabled = false;
+      const w = waiting.shift();
+      if (w) runAction(w.key, w.fn, w.el);
+    });
+  }
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-a]');
     if (!el || el.disabled) return;
@@ -2654,10 +2678,14 @@
     const fn = A[name];
     if (!fn) return;
     if (MUTATING.indexOf(name) < 0) { fn(el, e); return; }
-    if (S.busy) return;
-    S.busy = true;
-    el.disabled = true;
-    Promise.resolve().then(() => fn(el, e)).catch((err) => { console.error(err); toast((err && err.message) || 'Fehler', true); }).then(() => { S.busy = false; el.disabled = false; });
+    const key = name + ' ' + el.dataset.uid;
+    if (S.busy) {
+      if (!busyKey || WAITING.indexOf(name) < 0 || key === busyKey || waiting.some((w) => w.key === key)) return;
+      el.disabled = true;
+      waiting.push({ key: key, fn: fn, el: el });
+      return;
+    }
+    runAction(key, fn, el, e);
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && S.sheet) { closeSheet(); return; }
@@ -2704,10 +2732,11 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') { commitPending(); return; }
     ha.ensure();
+    sendWaiting();
     if (swReg) swReg.update().catch(() => {});
     if (S.conn === 'online' && S.view !== 'settings' && !S.sheet) run(async () => { await loadEvents(); softRender(); });
   });
-  window.addEventListener('online', () => ha.ensure());
+  window.addEventListener('online', () => { ha.ensure(); sendWaiting(); });
   window.EPSwipe.init({
     onRight: (uid) => swipeCook(uid),
     onLeftHalf: (uid) => { if (needPlan()) openMove(uid); },

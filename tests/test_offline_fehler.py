@@ -59,7 +59,12 @@ with start(patch=patch) as T:
     pg, ok, U = T.pg, T.ok, T.U
     J, wait, offline, online, plan, empty, in_ha, shown = helpers(pg)
     ready = "document.querySelectorAll('.daycal').length===5 && !!document.querySelector('.swipe[data-uid=w1]')"
-    buy = lambda uid: J("document.querySelector('.swipe[data-uid=\"%s\"] .buybox').click()" % uid)
+
+    def buy(uid):
+        # Solange die vorige Aktion läuft (bis der Kalender neu geladen ist), nimmt die App keinen Tipp an.
+        # Einen angenommenen Knopf sperrt sie sofort, daran erkennt der Test, dass der Tipp gezählt hat.
+        assert wait("(()=>{const b=document.querySelector('.swipe[data-uid=\"%s\"] .buybox');b.click();return b.disabled})()" % uid)
+
     pg.goto(U + '#woche'); wait(ready)
 
     # 1) HA startet gerade neu: Verbindung da, Kalender noch nicht
@@ -90,6 +95,7 @@ with start(patch=patch) as T:
     ok('Fremde Änderung bleibt, eigene kommt dazu', w1['start'].startswith('2026-11-18') and m.get('notiz') == 'von Anna' and m.get('eingekauft') is False, w1)
 
     # 7) Offline angelegt, gelöscht, Verbindung kommt innerhalb der Rückgängig-Zeit
+    wait("!!document.querySelector('.daysec[data-day=\"2026-11-15\"] .slotbtn[data-slot=abend]')")  # w1 liegt nach dem Neuladen am 18.
     offline()
     J("document.querySelector('.daysec[data-day=\"2026-11-15\"] .slotbtn[data-slot=abend]').click()")
     pg.fill('#pq', 'Drei'); pg.wait_for_timeout(100); pg.keyboard.press('Enter'); wait("[...document.querySelectorAll('.ecard h2')].some(h=>h.textContent==='Drei')")

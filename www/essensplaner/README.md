@@ -125,6 +125,11 @@ Aufbau wie in der Merker-App: oben eine Statuskarte (Verbindung, Home-Assistant-
 
 Neueste Version oben. Bei jeder Änderung einen neuen Abschnitt "### Version x.y.z" direkt unter dieser Zeile einfügen.
 
+### Version 1.15.4
+
+- Tasche oder Kochmütze schnell nacheinander bei verschiedenen Gerichten antippen: Der zweite Tipp ging bisher verloren, wenn Home Assistant noch lud. Jetzt wartet er kurz und kommt an.
+- Nach einem kurzen Verbindungsabriss werden wartende Änderungen gleich übertragen und nicht erst nach bis zu 30 Sekunden.
+
 ### Version 1.15.3
 
 - Gericht auswählen: Enter nimmt ein Rezept nur noch, wenn der Text im Namen steht. Treffer in Zutaten oder Tags zählen dafür nicht mehr.

@@ -40,7 +40,7 @@ Der Nutzer liest Code gut, programmiert aber selbst wenig. Er testet auf einem P
 
 ### app.js in Kürze
 
-- Klicks laufen über Delegation: `data-a="<aktion>"` ruft `A[<aktion>]` auf. Schreibende Aktionen stehen in `MUTATING` und laufen nacheinander (`S.busy`).
+- Klicks laufen über Delegation: `data-a="<aktion>"` ruft `A[<aktion>]` auf. Schreibende Aktionen stehen in `MUTATING` und laufen nacheinander (`S.busy`). Tipps auf Tasche und Kochmütze anderer Einträge warten so lange (`WAITING`), alles andere wird währenddessen ignoriert.
 - `confirmSheet({…, keep: true})` fragt über einem offenen Formular, das danach mit allen Eingaben zurückkommt.
 - `render()` baut die aktuelle Ansicht neu, `showSheet(titel, html)` öffnet ein Fenster von unten, `S.sheet.type` sagt welches.
 - Alle Texte aus HA gehen durch `esc()`. Kein `innerHTML` mit ungeprüften Daten. Links nur über `safeUrl()`.
